@@ -21,6 +21,7 @@ import { cn } from "@/common/utils";
 import { useFormat } from "@/composables/useFormat";
 import { useChildRegle } from "@/composables/useValidationScope";
 import { ERG_DECIMALS, ERG_TOKEN_ID, SAFE_MIN_FEE_VALUE } from "@/constants/ergo";
+import { COIN_TICKER, FEATURE_BABEL_FEES } from "@/constants/yolo";
 import { AssetInfo, FeeSettings } from "@/types/internal";
 import { bigNumberMinValue, staticBigNumber } from "@/validators";
 
@@ -54,6 +55,9 @@ const props = withDefaults(defineProps<Props>(), {
   class: undefined
 });
 
+// paying fees with tokens needs Babel fee boxes, which are off on this network
+const feeInErgOnly = computed(() => props.ergOnly || !FEATURE_BABEL_FEES);
+
 const emit = defineEmits<{ (e: "update:modelValue", payload: FeeSettings): void }>();
 
 const assets = shallowRef<FeeAsset[]>([]);
@@ -73,7 +77,9 @@ const multiplier = computed<number>({
 });
 
 const conversionCurrency = computed(() => {
-  return intSelected.value.tokenId === ERG_TOKEN_ID ? appStore.settings.conversionCurrency : "ERG";
+  return intSelected.value.tokenId === ERG_TOKEN_ID
+    ? appStore.settings.conversionCurrency
+    : COIN_TICKER;
 });
 
 const feeAmount = computed(() => {
@@ -157,7 +163,7 @@ async function loadAssets() {
   cachedMinRequired.value = bn(0);
   select(erg);
 
-  if (props.ergOnly) {
+  if (feeInErgOnly.value) {
     loading.value = false;
     return;
   }
@@ -299,7 +305,7 @@ function emitSelected() {
         </div>
 
         <div
-          v-if="ergOnly"
+          v-if="feeInErgOnly"
           class="text-muted-foreground flex h-8 items-center gap-1.5 px-1 font-medium"
         >
           <AssetIcon class="size-4" :token-id="intSelected.tokenId" />

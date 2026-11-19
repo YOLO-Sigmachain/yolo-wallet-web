@@ -5,7 +5,7 @@ import { invoke } from "../pages/connector";
 test.describe("content script injection", () => {
   test("exposes the EIP-12 connector API", async ({ dapp }) => {
     const api = await dapp.evaluate(() => {
-      const nautilus = window.ergoConnector.nautilus;
+      const nautilus = window.ergoConnector.yolo;
       return {
         connectors: Object.keys(window.ergoConnector),
         methods: ["connect", "disconnect", "isAuthorized", "isConnected", "getContext"].filter(
@@ -16,7 +16,7 @@ test.describe("content script injection", () => {
       };
     });
 
-    expect(api.connectors).toEqual(["nautilus"]);
+    expect(api.connectors).toEqual(["yolo"]);
     expect(api.methods).toEqual([
       "connect",
       "disconnect",
@@ -47,15 +47,15 @@ test.describe("content script injection", () => {
   });
 
   test("reports a disconnected state before connecting", async ({ dapp }) => {
-    expect(await invoke(dapp, () => window.ergoConnector.nautilus.isConnected())).toEqual({
+    expect(await invoke(dapp, () => window.ergoConnector.yolo.isConnected())).toEqual({
       ok: true,
       value: false
     });
-    expect(await invoke(dapp, () => window.ergoConnector.nautilus.isAuthorized())).toEqual({
+    expect(await invoke(dapp, () => window.ergoConnector.yolo.isAuthorized())).toEqual({
       ok: true,
       value: false
     });
-    expect(await invoke(dapp, () => window.ergoConnector.nautilus.getContext())).toEqual({
+    expect(await invoke(dapp, () => window.ergoConnector.yolo.getContext())).toEqual({
       ok: false,
       error: { code: -3, info: "Not connected." }
     });
@@ -65,8 +65,8 @@ test.describe("content script injection", () => {
     const frame = dapp.frame({ url: `${DAPP_ORIGIN}/frame` });
     expect(frame).not.toBeNull();
 
-    await frame!.waitForFunction(() => window.ergoConnector?.nautilus !== undefined);
-    expect(await frame!.evaluate(() => window.ergoConnector.nautilus.isAuthorized())).toBe(false);
+    await frame!.waitForFunction(() => window.ergoConnector?.yolo !== undefined);
+    expect(await frame!.evaluate(() => window.ergoConnector.yolo.isAuthorized())).toBe(false);
   });
 
   test("doesn't inject into XML documents", async ({ context }) => {

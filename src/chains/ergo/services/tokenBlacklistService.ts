@@ -15,4 +15,4 @@ class ErgoTokensBlacklist {
   }
 }
 
-export const ergoTokenBlacklistService = new ErgoTokensBlacklist();
+export const ergoTokenBlacklistService = /* @__PURE__ */ new ErgoTokensBlacklist();

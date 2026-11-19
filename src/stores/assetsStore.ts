@@ -9,6 +9,7 @@ import {
 } from "@/chains/ergo/services/tokenBlacklistService";
 import { useWebExtStorage } from "@/composables/useWebExtStorage";
 import { ERG_DECIMALS, ERG_TOKEN_ID } from "@/constants/ergo";
+import { COIN_TICKER, FEATURE_PRICES, FEATURE_TOKEN_BLACKLIST } from "@/constants/yolo";
 import { assetInfoDbService } from "@/database/assetInfoDbService";
 import { IAssetInfo } from "@/types/database";
 import { AssetType, BasicAssetMetadata } from "@/types/internal";
@@ -16,7 +17,7 @@ import { useAppStore } from "./appStore";
 
 export type LoadMetadataOptions = { fetchInBackground: boolean; persist: boolean };
 
-const ERG_METADATA: BasicAssetMetadata = { name: "ERG", decimals: ERG_DECIMALS };
+const ERG_METADATA: BasicAssetMetadata = { name: COIN_TICKER, decimals: ERG_DECIMALS };
 
 const PRICE_RATES_UPDATE_INTERVAL = 5 * 30 * 1000;
 const PRICE_RATES_DEFAULTS = { lastUpdated: 0, prices: new Map<string, AssetRate>() };
@@ -92,7 +93,7 @@ export const useAssetsStore = defineStore("assets", () => {
   );
 
   async function fetchBlacklists(force = false) {
-    if (!loaded.blacklists) return;
+    if (!FEATURE_TOKEN_BLACKLIST || !loaded.blacklists) return;
 
     const lastUpdated = privateState.blacklist.lastUpdated ?? Date.now();
     if (!force && !elapsed(BLACKLIST_UPDATE_INTERVAL, lastUpdated)) return;
@@ -104,7 +105,7 @@ export const useAssetsStore = defineStore("assets", () => {
   }
 
   async function loadAssetPriceRates(force = false) {
-    if (!loaded.prices) return;
+    if (!FEATURE_PRICES || !loaded.prices) return;
 
     const lastUpdated = privateState.prices.lastUpdated ?? Date.now();
     if (!force && !elapsed(PRICE_RATES_UPDATE_INTERVAL, lastUpdated)) return;
@@ -115,7 +116,11 @@ export const useAssetsStore = defineStore("assets", () => {
 
   const blacklist = computed(() => {
     let tokenIds = [] as string[];
-    if (isEmpty(app.settings.blacklistedTokensLists) || isEmpty(privateState.blacklist)) {
+    if (
+      !FEATURE_TOKEN_BLACKLIST ||
+      isEmpty(app.settings.blacklistedTokensLists) ||
+      isEmpty(privateState.blacklist)
+    ) {
       return tokenIds;
     }
 
@@ -128,12 +133,15 @@ export const useAssetsStore = defineStore("assets", () => {
   });
 
   /** Token blacklists as published, regardless of which ones are enabled in the settings. */
-  const blacklists = computed((): ErgoTokenBlacklist => ({
-    nsfw: privateState.blacklist.nsfw ?? [],
-    scam: privateState.blacklist.scam ?? []
-  }));
+  const blacklists = computed((): ErgoTokenBlacklist =>
+    FEATURE_TOKEN_BLACKLIST
+      ? { nsfw: privateState.blacklist.nsfw ?? [], scam: privateState.blacklist.scam ?? [] }
+      : { nsfw: [], scam: [] }
+  );
 
-  const prices = computed(() => privateState.prices.prices);
+  const prices = computed(() =>
+    FEATURE_PRICES ? privateState.prices.prices : PRICE_RATES_DEFAULTS.prices
+  );
 
   async function loadMetadata(tokenIds: string[], options?: Partial<LoadMetadataOptions>) {
     const { fetchInBackground, persist } = ensureDefaults(options, {

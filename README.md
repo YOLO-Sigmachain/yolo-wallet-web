@@ -48,6 +48,15 @@ Nautilus Wallet is a community-driven, open-source browser extension wallet for 
 
 See the [technical documentation](https://docs.nautiluswallet.com/) to learn how to integrate your dApp with Nautilus through the dApp Connector API.
 
+## Server trust
+
+This fork builds the wallet for the YOLO chain. The wallet trusts the configured GraphQL server.
+
+- The wallet checks the genesis block id that the server reports. This stops an honest server of another chain. It does not stop a hostile server.
+- YOLO and Ergo share keys. A hostile server could present Ergo boxes as YOLO boxes, and the wallet would sign them.
+- Only use a GraphQL server you trust.
+- The testnet build has no genesis id unless `YOLO_GENESIS_HEADER_ID` is set at build time. Without it, only the network name that the server reports is checked, and an Ergo testnet server can report the same name.
+
 ## Project setup
 
 For questions about the codebase, see [DeepWiki](https://deepwiki.com/nautls/nautilus-wallet).

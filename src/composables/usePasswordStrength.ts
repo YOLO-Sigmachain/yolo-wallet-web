@@ -2,12 +2,13 @@ import { MaybeRefOrGetter, ref, Ref, shallowRef, toValue } from "vue";
 import { withMessage, withParams } from "@regle/rules";
 import { watchDebounced } from "@vueuse/core";
 import type { Score, ZxcvbnFactory } from "@zxcvbn-ts/core";
+import { WALLET_NAME } from "@/constants/yolo";
 
 /** Scores 0 and 1 (under ~10⁶ guesses) are blocked, the rest is only advice. */
 export const MIN_PASSWORD_SCORE = 2;
 
-/** Words anyone targeting a Nautilus user would try first. */
-const APP_WORDS = ["nautilus", "ergo", "wallet"];
+/** Words anyone targeting a user of this wallet would try first. */
+const APP_WORDS = ["nautilus", "ergo", "wallet", ...WALLET_NAME.toLowerCase().split(/\s+/)];
 
 let scorer: Promise<ZxcvbnFactory> | undefined;
 const factory = shallowRef<ZxcvbnFactory>();

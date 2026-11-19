@@ -28,6 +28,7 @@ import { graphQLService } from "@/chains/ergo/services/graphQlService";
 import { createRBFCancellationTransaction } from "@/chains/ergo/transaction/builder";
 import { summarizeTransaction } from "@/chains/ergo/transaction/summarizer";
 import { bn, decimalize } from "@/common/bigNumber";
+import { explorerLink } from "@/common/explorer";
 import { useFormat, useProgrammaticDialog, useRelativeDateFormatter } from "@/composables";
 import { ERG_TOKEN_ID } from "@/constants/ergo";
 import { AddressState } from "@/types/internal";
@@ -111,7 +112,7 @@ async function fetchConfirmedTransactions() {
 }
 
 function getTransactionExplorerUrl(txId: string): string {
-  return new URL(`/transactions/${txId}`, app.settings.explorerUrl).toString();
+  return explorerLink(app.settings.explorerUrl, "transaction", txId);
 }
 
 function positive(n: BigNumber): BigNumber {

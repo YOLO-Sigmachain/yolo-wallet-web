@@ -17,7 +17,8 @@ const mocks = vi.hoisted(() => ({
   installedListeners: new Set<() => void>(),
   startupListeners: new Set<() => void>(),
   migrate: vi.fn(async () => {}),
-  clearStaleMask: vi.fn(async () => {})
+  clearStaleMask: vi.fn(async () => {}),
+  assertServerNetwork: vi.fn(async () => {})
 }));
 
 vi.mock("webext-bridge", () => ({ isInternalEndpoint: () => true }));
@@ -46,7 +47,9 @@ vi.mock("@/common/browser", () => ({
 }));
 
 vi.mock("@/common/uiHelpers", () => ({ createWindow: mocks.createWindow }));
-vi.mock("@/chains/ergo/services/graphQlService", () => ({ graphQLService: {} }));
+vi.mock("@/chains/ergo/services/graphQlService", () => ({
+  graphQLService: { assertServerNetwork: mocks.assertServerNetwork }
+}));
 vi.mock("@/database/addressesDbService", () => ({
   addressesDbService: { getByScript: mocks.getByScript }
 }));
@@ -93,6 +96,7 @@ beforeEach(async () => {
   mocks.migrate.mockReset().mockResolvedValue(undefined);
   mocks.clearStaleMask.mockReset().mockResolvedValue(undefined);
   mocks.getByScript.mockReset().mockResolvedValue({ script: ADDRESS, walletId: WALLET_ID });
+  mocks.assertServerNetwork.mockReset().mockResolvedValue(undefined);
 
   await import("./background");
 });
@@ -470,6 +474,55 @@ describe("transaction submission", () => {
       success: false,
       error: { code: -1, info: "Invalid signed transaction." }
     });
+  });
+});
+
+describe("server network check", () => {
+  const WRONG_NETWORK = "The GraphQL server is not on this wallet's network.";
+
+  it.each([
+    ["get_utxos", InternalRequest.GetUTxOs, {}],
+    ["sign_tx", InternalRequest.SignTx, { transaction: "tx1" }],
+    ["sign_tx_input", InternalRequest.SignTxInputs, { transaction: { inputs: [{}] }, indexes: [0] }]
+  ])("should refuse %s when the server is on another network", async (_, type, data) => {
+    mocks.assertServerNetwork.mockRejectedValue(new Error(WRONG_NETWORK));
+
+    await expect(request(type, data)).resolves.toEqual({
+      success: false,
+      error: { code: -2, info: WRONG_NETWORK }
+    });
+    expect(mocks.createWindow).not.toHaveBeenCalled();
+  });
+
+  it("should keep the queue moving when a queued request is refused", async () => {
+    const first = signTx("tx1");
+    const second = signTx("tx2");
+    const third = signTx("tx3");
+    await flush();
+
+    mocks.assertServerNetwork.mockRejectedValueOnce(new Error(WRONG_NETWORK));
+    await load("signed1");
+    close(windowId);
+    await flush();
+
+    await expect(second).resolves.toEqual({
+      success: false,
+      error: { code: -2, info: WRONG_NETWORK }
+    });
+    expect(mocks.createWindow).toHaveBeenCalledTimes(2);
+    await load("signed3");
+    close(windowId);
+    await expect(Promise.all([first, third])).resolves.toEqual(["signed1", "signed3"]);
+  });
+
+  it("should check the server before opening a signing window", async () => {
+    const result = signTx("tx1");
+    await flush();
+
+    expect(mocks.assertServerNetwork).toHaveBeenCalledOnce();
+    await load("signed");
+    close(windowId);
+    await expect(result).resolves.toBe("signed");
   });
 });
 

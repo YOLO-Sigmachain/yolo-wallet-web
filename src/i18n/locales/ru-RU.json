@@ -29,7 +29,7 @@
     "healthy": "Здоров",
     "unhealthy": "Нездоров",
     "authenticate": "Аутентифицировать",
-    "buyErg": "Купить ERG",
+    "buyErg": "Купить @:{'brand.coinTicker'}",
     "showMore": "Показать больше",
     "showLess": "Показать меньше",
     "backup": "Резервная копия",
@@ -222,7 +222,7 @@
     "sessionLocked": "Сеанс завершён",
     "lock": "Заблокировать",
     "unlock": "Разблокировать",
-    "unlockTitle": "Разблокировать Nautilus",
+    "unlockTitle": "Разблокировать @:{'brand.walletName'}",
     "unlockDesc": "Введите мастер-пароль, чтобы разблокировать свои кошельки.",
     "unlockFailed": "Не удалось разблокировать сеанс",
     "minPasswordLength": "Пароль должен содержать не менее {min} символов",
@@ -265,7 +265,7 @@
     },
     "alerts": {
       "demurrage": "Скоро может быть начислен демураж",
-      "demurrageDesc": "UTxO, содержащие токены, должны иметь достаточное количество ERG для покрытия демуража, иначе вы можете их потерять. Консолидируйте активы, чтобы избежать этого.",
+      "demurrageDesc": "UTxO, содержащие токены, должны иметь достаточное количество @:{'brand.coinTicker'} для покрытия демуража, иначе вы можете их потерять. Консолидируйте активы, чтобы избежать этого.",
       "fragmentation": "Ваш кошелек выглядит фрагментированным",
       "fragmentationDesc": "Оптимизируйте кошелек для повышения производительности и эффективности.",
       "backup": "Для вашего кошелька нет резервной копии",
@@ -273,9 +273,9 @@
       "backupNow": "Сделать резервную копию"
     },
     "index": {
-      "title": "Добро пожаловать в кошелек Nautilus",
+      "title": "Добро пожаловать в @:{'brand.walletName'}",
       "subtitle": "Создайте новый кошелек или используйте уже существующий.",
-      "kyaAgreement": "Продолжая, вы соглашаетесь с {termsOfUse} Nautilus.",
+      "kyaAgreement": "Продолжая, вы соглашаетесь с {termsOfUse} @:{'brand.walletName'}.",
       "create": "Создать новый кошелек",
       "createDesc": "Начните с нового кошелька",
       "connect": "Подключить кошелек Ledger",
@@ -316,8 +316,8 @@
       "success": "Кошелек подключен",
       "popupViewMode": "всплывающее окно",
       "sidePanelViewMode": "боковая панель",
-      "successDesc": "Ваше устройство Ledger успешно подключено. Теперь вы можете открыть кошелек Nautilus в режиме {viewMode} браузера.",
-      "openInViewMode": "Открыть Nautilus в режиме {viewMode}"
+      "successDesc": "Ваше устройство Ledger успешно подключено. Теперь вы можете открыть @:{'brand.walletName'} в режиме {viewMode} браузера.",
+      "openInViewMode": "Открыть @:{'brand.walletName'} в режиме {viewMode}"
     },
     "backup": {
       "title": "Резервная копия фразы восстановления",
@@ -342,7 +342,7 @@
       "language": "Язык",
       "currency": "Валюта",
       "colorMode": "Цветовая тема",
-      "colorModeDesc": "Выберите оформление Nautilus или используйте системную настройку.",
+      "colorModeDesc": "Выберите оформление @:{'brand.walletName'} или используйте системную настройку.",
       "colorModeAuto": "Система",
       "colorModeLight": "Светлая",
       "colorModeDark": "Тёмная",
@@ -354,7 +354,7 @@
       "nsfwTokensBlacklist": "NSFW-токены",
       "scamTokensBlacklist": "Мошеннические токены",
       "network": "Сеть",
-      "networkDesc": "Выберите серверы, к которым подключается Nautilus.",
+      "networkDesc": "Выберите серверы, к которым подключается @:{'brand.walletName'}.",
       "gqlServer": "GraphQL-сервер",
       "requiredGql": "Введите URL сервера GraphQL",
       "wrongServerNetwork": "Сервер должен быть в той же сети, что и кошелек",
@@ -370,7 +370,7 @@
       "advanced": "Дополнительно",
       "advancedDesc": "Настройки, которые большинству не нужно менять.",
       "ledger": "Подключение Ledger",
-      "ledgerTransportDesc": "Выберите способ подключения Nautilus к аппаратному кошельку Ledger."
+      "ledgerTransportDesc": "Выберите способ подключения @:{'brand.walletName'} к аппаратному кошельку Ledger."
     },
     "wallet": {
       "walletNameDesc": "Введите имя для вашего кошелька.",
@@ -443,7 +443,7 @@
   "connector": {
     "notSecure": "Небезопасно",
     "connect": {
-      "header": "{host} запрашивает подключение к Nautilus.",
+      "header": "{host} запрашивает подключение к @:{'brand.walletName'}.",
       "connect": "Подключить"
     },
     "auth": {
@@ -465,7 +465,7 @@
     }
   },
   "validation": {
-    "invalidAddress": "Введите корректный адрес Ergo",
+    "invalidAddress": "Введите корректный адрес @:{'brand.coinName'}",
     "invalidRecoveryPhrase": "Введите корректную фразу восстановления",
     "invalidPublicKey": "Введите корректный расширенный публичный ключ",
     "invalidUrl": "Введите корректный URL, например https://example.com",

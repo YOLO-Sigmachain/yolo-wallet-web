@@ -1,6 +1,12 @@
+import { ErgoAddress } from "@fleet-sdk/core";
 import { describe, expect, it } from "vitest";
 import { calcCip4ImageHash } from "@/chains/ergo/checksum";
 import HdKey from "@/chains/ergo/hdKey";
+import { NETWORK } from "@/constants/ergo";
+
+// The vectors are Ergo mainnet addresses. The build uses the same derivation path, so it must
+// derive the same keys, encoded with its own network prefix.
+const forThisNetwork = (ergoAddress: string) => ErgoAddress.decode(ergoAddress).encode(NETWORK);
 
 describe("address generation", () => {
   const xpk =
@@ -25,7 +31,7 @@ describe("address generation", () => {
 
     for (let i = 0; i < addresses.length; i++) {
       const address = deriver.deriveAddress(i);
-      expect(address.script).toEqual(addresses[i]);
+      expect(address.script).toEqual(forThisNetwork(addresses[i]));
     }
   });
 
@@ -39,7 +45,7 @@ describe("address generation", () => {
 
     for (let i = 0; i < addresses.length; i++) {
       const address = deriver.deriveAddress(i);
-      expect(address.script).toEqual(addresses[i]);
+      expect(address.script).toEqual(forThisNetwork(addresses[i]));
     }
   });
 });

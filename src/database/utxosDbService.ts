@@ -14,6 +14,10 @@ class UTxOsDbService {
     return !!result;
   }
 
+  async getByIds(ids: string[]): Promise<IDbUtxo[]> {
+    return await dbContext.utxos.where("id").anyOf(ids).toArray();
+  }
+
   async getByTxId(txId: string): Promise<IDbUtxo[]> {
     return await dbContext.utxos.where({ spentTxId: txId }).toArray();
   }

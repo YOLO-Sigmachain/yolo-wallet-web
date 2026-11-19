@@ -6,7 +6,7 @@ test.describe("onboarding", () => {
     await popup.goto();
 
     await expect(popup.page).toHaveURL(/#\/add$/);
-    await expect(popup.page.getByText("Welcome to Nautilus Wallet")).toBeVisible();
+    await expect(popup.page.getByText("Welcome to YOLO Wallet")).toBeVisible();
     await expect(popup.page.getByRole("button", { name: /Create a new wallet/ })).toBeVisible();
     await expect(popup.page.getByRole("button", { name: /Connect a Ledger wallet/ })).toBeVisible();
     await expect(popup.page.getByRole("button", { name: /Import a wallet/ })).toBeVisible();

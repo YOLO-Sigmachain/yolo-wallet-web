@@ -22,6 +22,7 @@ import {
   HEALTHY_UTXO_COUNT,
   SAFE_MIN_FEE_VALUE
 } from "@/constants/ergo";
+import { INFO_LINKS } from "@/constants/yolo";
 import { FeeSettings } from "@/types/internal";
 import DataPoint from "./components/DataPoint.vue";
 import { createConsolidationTransaction } from "./transactionFactory";
@@ -157,11 +158,10 @@ function formatBytes(bytes: number, decimals = 1) {
         scope="global"
       >
         <template #demurrage>
-          <Link
-            external
-            href="https://ergoplatform.org/en/blog/2022-02-18-ergo-explainer-storage-rent/"
-            >{{ t("dapps.walletOptimizer.demurrage") }}</Link
-          >
+          <Link v-if="INFO_LINKS.storageRent" external :href="INFO_LINKS.storageRent">{{
+            t("dapps.walletOptimizer.demurrage")
+          }}</Link>
+          <template v-else>{{ t("dapps.walletOptimizer.demurrage") }}</template>
         </template>
       </I18nT>
     </div>

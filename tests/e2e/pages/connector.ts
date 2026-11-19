@@ -1,5 +1,6 @@
 import type { EIP12UnsignedTransaction, SignedTransaction } from "@fleet-sdk/common";
 import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { CONNECTOR } from "../../../src/constants/yolo";
 
 export type Outcome<T> =
   { ok: true; value: T } | { ok: false; error: { code?: number; info?: string; message?: string } };
@@ -73,7 +74,7 @@ export async function expectRequestFrom(win: Page, host: string) {
 /** Connects the dApp to the wallet named `walletName` through the connector window. */
 export async function connectDapp(context: BrowserContext, dapp: Page, walletName: string) {
   const { win, result } = await withConnectorWindow(context, "connect", () =>
-    invoke(dapp, () => window.ergoConnector.nautilus.connect())
+    invoke(dapp, (key) => window.ergoConnector[key].connect(), CONNECTOR.key)
   );
 
   await win.getByRole("button", { name: walletName }).click();

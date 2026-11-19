@@ -30,9 +30,9 @@ test.describe("dApp request queueing", () => {
     const tracker = trackConnectorWindows(context);
     const result = invoke(dapp, () =>
       Promise.all([
-        window.ergoConnector.nautilus.connect(),
-        window.ergoConnector.nautilus.connect(),
-        window.ergoConnector.nautilus.connect()
+        window.ergoConnector.yolo.connect(),
+        window.ergoConnector.yolo.connect(),
+        window.ergoConnector.yolo.connect()
       ])
     );
 
@@ -47,10 +47,7 @@ test.describe("dApp request queueing", () => {
   test("shares the refusal with identical connect calls", async ({ context, dapp }) => {
     const tracker = trackConnectorWindows(context);
     const result = invoke(dapp, () =>
-      Promise.all([
-        window.ergoConnector.nautilus.connect(),
-        window.ergoConnector.nautilus.connect()
-      ])
+      Promise.all([window.ergoConnector.yolo.connect(), window.ergoConnector.yolo.connect()])
     );
 
     const win = await tracker.nth(1, "connect");

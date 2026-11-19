@@ -1,5 +1,6 @@
 import { allowWindowMessaging, onMessage, sendMessage } from "webext-bridge/content-script";
 import { EXT_ENTRY_ROOT } from "@/constants/extension";
+import { CONNECTOR } from "@/constants/yolo";
 import {
   buildNamespaceFor,
   ExternalEvent,
@@ -7,7 +8,7 @@ import {
   InternalRequest
 } from "../connector/rpc/protocol";
 
-const CONSOLE_PREFIX = "[Nautilus]";
+const CONSOLE_PREFIX = CONNECTOR.consolePrefix;
 const BACKGROUND = "background";
 
 /**

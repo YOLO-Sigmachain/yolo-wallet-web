@@ -29,7 +29,7 @@
     "healthy": "Gesund",
     "unhealthy": "Ungesund",
     "authenticate": "Authentifizieren",
-    "buyErg": "ERG kaufen",
+    "buyErg": "@:{'brand.coinTicker'} kaufen",
     "showMore": "Mehr anzeigen",
     "showLess": "Weniger anzeigen",
     "backup": "Sichern",
@@ -222,7 +222,7 @@
     "sessionLocked": "Sitzung beendet",
     "lock": "Sperren",
     "unlock": "Entsperren",
-    "unlockTitle": "Nautilus entsperren",
+    "unlockTitle": "@:{'brand.walletName'} entsperren",
     "unlockDesc": "Gib dein Master-Passwort ein, um deine Wallets zu entsperren.",
     "unlockFailed": "Sitzung konnte nicht entsperrt werden",
     "minPasswordLength": "Das Passwort muss mindestens {min} Zeichen lang sein",
@@ -265,7 +265,7 @@
     },
     "alerts": {
       "demurrage": "Bald kann Demurrage anfallen",
-      "demurrageDesc": "UTxOs mit Token müssen genügend ERG enthalten, um die Demurrage-Gebühr zu decken, sonst riskierst du, sie zu verlieren. Konsolidiere deine Assets, um das zu vermeiden.",
+      "demurrageDesc": "UTxOs mit Token müssen genügend @:{'brand.coinTicker'} enthalten, um die Demurrage-Gebühr zu decken, sonst riskierst du, sie zu verlieren. Konsolidiere deine Assets, um das zu vermeiden.",
       "fragmentation": "Deine Wallet wirkt fragmentiert",
       "fragmentationDesc": "Erwäge, deine Wallet zu optimieren, um Leistung und Effizienz zu verbessern.",
       "backup": "Deine Wallet ist nicht gesichert",
@@ -273,9 +273,9 @@
       "backupNow": "Jetzt sichern"
     },
     "index": {
-      "title": "Willkommen bei der Nautilus-Wallet",
+      "title": "Willkommen bei der @:{'brand.walletName'}",
       "subtitle": "Erstelle eine neue Wallet oder nutze eine, die du bereits hast.",
-      "kyaAgreement": "Indem du fortfährst, stimmst du den {termsOfUse} von Nautilus zu.",
+      "kyaAgreement": "Indem du fortfährst, stimmst du den {termsOfUse} von @:{'brand.walletName'} zu.",
       "create": "Neue Wallet erstellen",
       "createDesc": "Starte neu mit einer neuen Wallet",
       "connect": "Ledger-Wallet verbinden",
@@ -316,8 +316,8 @@
       "success": "Wallet verbunden",
       "popupViewMode": "Popup",
       "sidePanelViewMode": "Seitenleiste",
-      "successDesc": "Dein Ledger-Gerät wurde erfolgreich verbunden. Du kannst jetzt Nautilus Wallet im {viewMode} des Browsers öffnen.",
-      "openInViewMode": "Nautilus im {viewMode} öffnen"
+      "successDesc": "Dein Ledger-Gerät wurde erfolgreich verbunden. Du kannst jetzt @:{'brand.walletName'} im {viewMode} des Browsers öffnen.",
+      "openInViewMode": "@:{'brand.walletName'} im {viewMode} öffnen"
     },
     "backup": {
       "title": "Sicherung der Wiederherstellungsphrase",
@@ -342,7 +342,7 @@
       "language": "Sprache",
       "currency": "Währung",
       "colorMode": "Farbschema",
-      "colorModeDesc": "Wählen Sie das Erscheinungsbild von Nautilus oder folgen Sie der Systemeinstellung.",
+      "colorModeDesc": "Wählen Sie das Erscheinungsbild von @:{'brand.walletName'} oder folgen Sie der Systemeinstellung.",
       "colorModeAuto": "System",
       "colorModeLight": "Hell",
       "colorModeDark": "Dunkel",
@@ -354,7 +354,7 @@
       "nsfwTokensBlacklist": "NSFW-Token",
       "scamTokensBlacklist": "Betrugs-Token",
       "network": "Netzwerk",
-      "networkDesc": "Wähle die Server, mit denen sich Nautilus verbindet.",
+      "networkDesc": "Wähle die Server, mit denen sich @:{'brand.walletName'} verbindet.",
       "gqlServer": "GraphQL-Server",
       "requiredGql": "Gib eine GraphQL-Server-URL ein",
       "wrongServerNetwork": "Der Server muss im selben Netzwerk wie die Wallet sein",
@@ -370,7 +370,7 @@
       "advanced": "Erweitert",
       "advancedDesc": "Einstellungen, die die meisten nicht ändern müssen.",
       "ledger": "Ledger-Verbindung",
-      "ledgerTransportDesc": "Wähle, wie sich Nautilus mit deiner Ledger-Hardware-Wallet verbindet."
+      "ledgerTransportDesc": "Wähle, wie sich @:{'brand.walletName'} mit deiner Ledger-Hardware-Wallet verbindet."
     },
     "wallet": {
       "walletNameDesc": "Gib deiner Wallet einen Namen.",
@@ -443,7 +443,7 @@
   "connector": {
     "notSecure": "Nicht sicher",
     "connect": {
-      "header": "{host} möchte eine Verbindung mit Nautilus herstellen.",
+      "header": "{host} möchte eine Verbindung mit @:{'brand.walletName'} herstellen.",
       "connect": "Verbinden"
     },
     "auth": {
@@ -465,7 +465,7 @@
     }
   },
   "validation": {
-    "invalidAddress": "Gib eine gültige Ergo-Adresse ein",
+    "invalidAddress": "Gib eine gültige @:{'brand.coinName'}-Adresse ein",
     "invalidRecoveryPhrase": "Gib eine gültige Wiederherstellungsphrase ein",
     "invalidPublicKey": "Gib einen gültigen erweiterten öffentlichen Schlüssel ein",
     "invalidUrl": "Gib eine gültige URL ein, z. B. https://example.com",

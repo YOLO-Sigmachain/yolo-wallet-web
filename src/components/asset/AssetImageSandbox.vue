@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed, HTMLAttributes, ref, watch } from "vue";
-import { CircleAlertIcon, ExternalLinkIcon, LoaderCircleIcon } from "@lucide/vue";
+import { CircleAlertIcon, ExternalLinkIcon, ImageOffIcon, LoaderCircleIcon } from "@lucide/vue";
 import { useAppStore } from "@/stores/appStore";
 import { Button } from "@/components/ui/button";
+import { FEATURE_NFT_SANDBOX } from "@/constants/yolo";
 
-const CONTENT_SANDBOX_URL = "https://nautilus-nft-sandbox.azurewebsites.net";
+// artwork is only loaded through the sandbox, so without it no artwork request is made
+const CONTENT_SANDBOX_URL = FEATURE_NFT_SANDBOX
+  ? "https://nautilus-nft-sandbox.azurewebsites.net"
+  : undefined;
 const IPFS_PROTOCOL_PREFIX = "ipfs://";
 
 const props = defineProps<{
@@ -25,7 +29,7 @@ const gateway = computed(() =>
   app.settings.ipfsGateway.endsWith("/") ? app.settings.ipfsGateway : `${app.settings.ipfsGateway}/`
 );
 const sandboxUrl = computed(() => {
-  if (!props.src) return;
+  if (!props.src || !CONTENT_SANDBOX_URL) return;
 
   let query = "";
   if (props.height) query += `&height=${props.height}`;
@@ -55,7 +59,10 @@ function resolveIpfs(url?: string): string {
 
 <template>
   <div class="relative">
-    <div v-if="loading" :class="props.class" class="flex">
+    <div v-if="!CONTENT_SANDBOX_URL" :class="props.class" class="flex">
+      <ImageOffIcon class="text-muted-foreground m-auto size-1/4" />
+    </div>
+    <div v-else-if="loading" :class="props.class" class="flex">
       <LoaderCircleIcon
         type="circular"
         class="text-muted-foreground m-auto size-1/3 animate-spin"

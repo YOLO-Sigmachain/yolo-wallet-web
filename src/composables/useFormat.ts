@@ -1,6 +1,7 @@
 import BigNumber from "bignumber.js";
 import { bn } from "@/common/bigNumber";
 import { isErg } from "@/common/utils";
+import { COIN_NAME } from "@/constants/yolo";
 import { getLocale } from "@/i18n";
 import { currencySymbolMap } from "@/mappers/currencySymbolMap";
 import { AssetInfo } from "@/types/internal";
@@ -141,7 +142,7 @@ const ASSET_FORMATTERS = {
     );
   },
   id(tokenId: string, maxLen = 7): string {
-    return isErg(tokenId) ? "Ergo" : STRING_FORMATTERS.shorten(tokenId, maxLen, "none");
+    return isErg(tokenId) ? COIN_NAME : STRING_FORMATTERS.shorten(tokenId, maxLen, "none");
   }
 };
 

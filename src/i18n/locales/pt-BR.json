@@ -29,7 +29,7 @@
     "healthy": "Saudável",
     "unhealthy": "Não saudável",
     "authenticate": "Autenticar",
-    "buyErg": "Comprar ERG",
+    "buyErg": "Comprar @:{'brand.coinTicker'}",
     "showMore": "Mostrar mais",
     "showLess": "Mostrar menos",
     "backup": "Fazer backup",
@@ -222,7 +222,7 @@
     "sessionLocked": "Sessão encerrada",
     "lock": "Bloquear",
     "unlock": "Desbloquear",
-    "unlockTitle": "Desbloquear o Nautilus",
+    "unlockTitle": "Desbloquear o @:{'brand.walletName'}",
     "unlockDesc": "Digite sua senha mestra para desbloquear suas carteiras.",
     "unlockFailed": "Falha ao desbloquear a sessão",
     "minPasswordLength": "A senha deve ter pelo menos {min} caracteres",
@@ -265,7 +265,7 @@
     },
     "alerts": {
       "demurrage": "Você está prestes a ser cobrado por sobrestadia",
-      "demurrageDesc": "UTxOs com tokens devem conter ERG suficiente para cobrir a taxa de sobrestadia, ou você corre o risco de perdê-los. Consolide seus ativos para evitar isso.",
+      "demurrageDesc": "UTxOs com tokens devem conter @:{'brand.coinTicker'} suficiente para cobrir a taxa de sobrestadia, ou você corre o risco de perdê-los. Consolide seus ativos para evitar isso.",
       "fragmentation": "Sua carteira parece fragmentada",
       "fragmentationDesc": "Considere otimizar sua carteira para melhorar o desempenho e a eficiência.",
       "backup": "Sua carteira não tem backup",
@@ -273,9 +273,9 @@
       "backupNow": "Fazer backup agora"
     },
     "index": {
-      "title": "Bem-vindo à Nautilus Wallet",
+      "title": "Bem-vindo à @:{'brand.walletName'}",
       "subtitle": "Crie uma nova carteira ou use uma que você já tem.",
-      "kyaAgreement": "Ao prosseguir, você concorda com os {termsOfUse} da Nautilus.",
+      "kyaAgreement": "Ao prosseguir, você concorda com os {termsOfUse} da @:{'brand.walletName'}.",
       "create": "Criar uma nova carteira",
       "createDesc": "Comece do zero com uma nova carteira",
       "connect": "Conectar uma carteira Ledger",
@@ -316,8 +316,8 @@
       "success": "Carteira conectada",
       "popupViewMode": "popup",
       "sidePanelViewMode": "painel lateral",
-      "successDesc": "Seu dispositivo Ledger foi conectado com sucesso. Agora você pode abrir a Nautilus Wallet no {viewMode} do navegador.",
-      "openInViewMode": "Abrir o Nautilus no {viewMode}"
+      "successDesc": "Seu dispositivo Ledger foi conectado com sucesso. Agora você pode abrir a @:{'brand.walletName'} no {viewMode} do navegador.",
+      "openInViewMode": "Abrir o @:{'brand.walletName'} no {viewMode}"
     },
     "backup": {
       "title": "Backup da frase de recuperação",
@@ -342,7 +342,7 @@
       "language": "Idioma",
       "currency": "Moeda",
       "colorMode": "Tema de cores",
-      "colorModeDesc": "Escolha a aparência do Nautilus ou siga a configuração do sistema.",
+      "colorModeDesc": "Escolha a aparência do @:{'brand.walletName'} ou siga a configuração do sistema.",
       "colorModeAuto": "Sistema",
       "colorModeLight": "Claro",
       "colorModeDark": "Escuro",
@@ -354,7 +354,7 @@
       "nsfwTokensBlacklist": "Tokens NSFW",
       "scamTokensBlacklist": "Tokens de golpe",
       "network": "Rede",
-      "networkDesc": "Escolha os servidores aos quais o Nautilus se conecta.",
+      "networkDesc": "Escolha os servidores aos quais o @:{'brand.walletName'} se conecta.",
       "gqlServer": "Servidor GraphQL",
       "requiredGql": "Insira a URL de um servidor GraphQL",
       "wrongServerNetwork": "O servidor deve estar na mesma rede que a carteira",
@@ -370,7 +370,7 @@
       "advanced": "Avançado",
       "advancedDesc": "Configurações que a maioria das pessoas não precisa alterar.",
       "ledger": "Conexão Ledger",
-      "ledgerTransportDesc": "Selecione como o Nautilus se conecta à sua carteira física Ledger."
+      "ledgerTransportDesc": "Selecione como o @:{'brand.walletName'} se conecta à sua carteira física Ledger."
     },
     "wallet": {
       "walletNameDesc": "Defina um nome para sua carteira.",
@@ -443,7 +443,7 @@
   "connector": {
     "notSecure": "Não seguro",
     "connect": {
-      "header": "{host} solicita conexão com a Nautilus.",
+      "header": "{host} solicita conexão com a @:{'brand.walletName'}.",
       "connect": "Conectar"
     },
     "auth": {
@@ -465,7 +465,7 @@
     }
   },
   "validation": {
-    "invalidAddress": "Insira um endereço Ergo válido",
+    "invalidAddress": "Insira um endereço @:{'brand.coinName'} válido",
     "invalidRecoveryPhrase": "Insira uma frase de recuperação válida",
     "invalidPublicKey": "Insira uma chave pública estendida válida",
     "invalidUrl": "Insira uma URL válida, como https://example.com",

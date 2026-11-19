@@ -2,6 +2,7 @@ import type { EIP12UnsignedTransaction, SignedTransaction } from "@fleet-sdk/com
 import { SelectionTarget } from "@nautilus-js/eip12-types";
 import type { JsonValue } from "type-fest";
 import { sendMessage, setNamespace } from "webext-bridge/window";
+import { CONNECTOR } from "@/constants/yolo";
 import { APIErrorCode } from "@/types/connector";
 import {
   buildNamespaceFor,
@@ -19,20 +20,18 @@ const PAGINATION_ERROR = {
 
 declare global {
   interface Window {
-    ergo?: Readonly<NautilusErgoApi>;
-    ergoConnector: { nautilus: Readonly<NautilusAuthApi> };
-    ergo_request_read_access: () => Promise<boolean>;
-    ergo_check_read_access: () => Promise<boolean>;
+    ergo?: Readonly<WalletErgoApi>;
+    ergoConnector: Record<string, unknown>;
   }
 }
 
-class NautilusAuthApi {
-  #context?: Readonly<NautilusErgoApi>;
+class WalletAuthApi {
+  #context?: Readonly<WalletErgoApi>;
 
   async connect({ createErgoObject = true } = {}): Promise<boolean> {
     const granted = await sendMessage(ExternalRequest.Connect, _, CONTENT_SCRIPT);
     if (granted) {
-      this.#context = Object.freeze(new NautilusErgoApi());
+      this.#context = Object.freeze(new WalletErgoApi());
       if (createErgoObject) window.ergo = this.#context;
     }
 
@@ -50,8 +49,9 @@ class NautilusAuthApi {
   async disconnect() {
     const disconnected = await sendMessage(ExternalRequest.Disconnect, _, CONTENT_SCRIPT);
     if (disconnected) {
+      // window.ergo is shared by every EIP-12 wallet, so only remove it while it is ours
+      if (window.ergo && window.ergo === this.#context) delete window.ergo;
       this.#context = undefined;
-      if (window.ergo) delete window.ergo;
     }
 
     return disconnected;
@@ -64,15 +64,15 @@ class NautilusAuthApi {
   }
 }
 
-class NautilusErgoApi {
-  static instance: NautilusErgoApi;
+class WalletErgoApi {
+  static instance: WalletErgoApi;
 
   constructor() {
-    if (NautilusErgoApi.instance) {
-      return NautilusErgoApi.instance;
+    if (WalletErgoApi.instance) {
+      return WalletErgoApi.instance;
     }
 
-    NautilusErgoApi.instance = this;
+    WalletErgoApi.instance = this;
     return this;
   }
 
@@ -152,32 +152,11 @@ function handle<T>(result: Result<T>) {
   else throw result.error;
 }
 
-const warnDeprecated = function (fnName: string) {
-  // eslint-disable-next-line no-console
-  console.warn(`[Deprecated] This method will be disabled soon and replaced by '${fnName}'.`);
-};
-
 (() => {
   setNamespace(buildNamespaceFor(location.origin));
 
-  const nautilus = Object.freeze(new NautilusAuthApi());
-  if (window.ergoConnector !== undefined) {
-    window.ergoConnector = { ...window.ergoConnector, nautilus };
-  } else {
-    window.ergoConnector = { nautilus };
-  }
+  const api = Object.freeze(new WalletAuthApi());
+  window.ergoConnector = { ...window.ergoConnector, [CONNECTOR.key]: api };
 
-  if (!window.ergo_request_read_access && !window.ergo_check_read_access) {
-    window.ergo_request_read_access = function () {
-      warnDeprecated("ergoConnector.nautilus.connect()");
-      return window.ergoConnector.nautilus.connect();
-    };
-
-    window.ergo_check_read_access = function () {
-      warnDeprecated("ergoConnector.nautilus.isConnected()");
-      return window.ergoConnector.nautilus.isConnected();
-    };
-  }
-
-  dispatchEvent(new CustomEvent(ExternalEvent.Injected, { detail: "nautilus" }));
+  dispatchEvent(new CustomEvent(ExternalEvent.Injected, { detail: CONNECTOR.key }));
 })();

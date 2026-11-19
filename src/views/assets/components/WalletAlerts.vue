@@ -11,10 +11,11 @@ import { MnemonicBackupDialog } from "@/components/wallet";
 import { useProgrammaticDialog } from "@/composables/useProgrammaticDialog";
 import { HEALTHY_UTXO_COUNT } from "@/constants/ergo";
 import { RECENT_WALLET_INTERVAL } from "@/constants/intervals";
+import { INFO_LINKS } from "@/constants/yolo";
 import { walletsDbService } from "@/database/walletsDbService";
 import { AddressState } from "@/types/internal";
 
-const STORAGE_RENT_URL = "https://ergoplatform.org/en/blog/2022-02-18-ergo-explainer-storage-rent/";
+const STORAGE_RENT_URL = INFO_LINKS.storageRent;
 
 const app = useAppStore();
 const wallet = useWalletStore();
@@ -54,7 +55,8 @@ const showMasterPasswordAlert = computed(
     !app.settings.masterPasswordAlertDismissed
 );
 
-function openUrl(url: string) {
+function openUrl(url: string | undefined) {
+  if (!url) return;
   window.open(url, "_blank");
 }
 </script>
@@ -100,7 +102,11 @@ function openUrl(url: string) {
         {{ t("wallet.alerts.demurrageDesc") }}
       </AlertDescription>
 
-      <Button class="w-full" variant="ghost" @click="() => openUrl(STORAGE_RENT_URL)"
+      <Button
+        v-if="STORAGE_RENT_URL"
+        class="w-full"
+        variant="ghost"
+        @click="() => openUrl(STORAGE_RENT_URL)"
         >{{ t("common.learnMore") }}<ExternalLinkIcon
       /></Button>
       <Button class="w-full" @click="goToOptimizationDapp">{{ t("common.consolidate") }}</Button>

@@ -105,7 +105,22 @@ onMessage(InternalRequest.Disconnect, async ({ sender, data }) => {
   return !connected;
 });
 
+/**
+ * Errors unless the GraphQL server serves this build's chain, so that a server of another
+ * chain sharing the keys (Ergo) never feeds or receives the wallet's transactions.
+ */
+async function checkServerNetwork(code: APIErrorCode | TxSendErrorCode) {
+  try {
+    await graphQLService.assertServerNetwork();
+  } catch (e) {
+    return error(code, (e as Error).message);
+  }
+}
+
 onMessageAuth(InternalRequest.GetUTxOs, async ({ data }, walletId) => {
+  const wrongNetwork = await checkServerNetwork(APIErrorCode.InternalError);
+  if (wrongNetwork) return wrongNetwork;
+
   const utxos = await getUTxOs(walletId, data.target);
   return success(utxos);
 });
@@ -135,6 +150,9 @@ onMessageAuth(InternalRequest.GetCurrentHeight, async () => {
 onMessageAuth(InternalRequest.SubmitTransaction, async (msg, walletId) => {
   if (!msg.data.transaction) return invalidRequest("Invalid params.");
   if (!isValidSignedTx(msg.data.transaction)) return invalidRequest("Invalid signed transaction.");
+
+  const wrongNetwork = await checkServerNetwork(TxSendErrorCode.Refused);
+  if (wrongNetwork) return wrongNetwork;
 
   try {
     const response = await graphQLService.submitTransaction(msg.data.transaction, walletId);
@@ -173,7 +191,9 @@ onMessageAuth(InternalRequest.SignTx, async (msg) => {
     return invalidRequest("Invalid transaction.");
   }
 
-  return await openWindow(InternalRequest.SignTx, msg.data, msg.sender.tabId, txHash);
+  return await openWindow(InternalRequest.SignTx, msg.data, msg.sender.tabId, txHash, () =>
+    checkServerNetwork(APIErrorCode.InternalError)
+  );
 });
 
 onMessageAuth(InternalRequest.SignTxInputs, async (msg) => {
@@ -196,7 +216,9 @@ onMessageAuth(InternalRequest.SignTxInputs, async (msg) => {
   }
 
   const argsHash = `${txHash}:${indexes.join(",")}`;
-  return await openWindow(InternalRequest.SignTxInputs, msg.data, msg.sender.tabId, argsHash);
+  return await openWindow(InternalRequest.SignTxInputs, msg.data, msg.sender.tabId, argsHash, () =>
+    checkServerNetwork(APIErrorCode.InternalError)
+  );
 });
 
 onMessage(InternalEvent.Loaded, async ({ sender }) => {
@@ -220,21 +242,25 @@ onMessage(InternalEvent.UpdatedBackendUrl, (msg) => {
   graphQLService.setUrl(msg.data);
 });
 
+type Precheck = () => Promise<ReturnType<typeof error> | undefined>;
+
 /**
  * Opens a connector window for the request. Identical requests made while the first
- * one is still pending share its result instead of opening a new window.
+ * one is still pending share its result instead of opening a new window. `precheck` runs
+ * once the request's turn comes; an error it returns answers the request without a window.
  */
 function openWindow<T extends AsyncRequestType>(
   request: T,
   data: DataWithPayload,
   tabId: number,
-  argsHash = hashArgs(data)
+  argsHash = hashArgs(data),
+  precheck?: Precheck
 ): Promise<GetReturnType<T>> {
   const key = `${request}:${data.payload.origin}:${argsHash}`;
   const pending = pendingRequests.get(key);
   if (pending) return pending as Promise<GetReturnType<T>>;
 
-  const promise = enqueueWindow(request, data, tabId).finally(() => {
+  const promise = enqueueWindow(request, data, tabId, precheck).finally(() => {
     pendingRequests.delete(key);
     if (pendingRequests.size === 0) stopKeepAlive();
   });
@@ -289,7 +315,8 @@ function isValidSignedTx(transaction: SignedTransaction) {
 async function enqueueWindow<T extends AsyncRequestType>(
   request: T,
   data: DataWithPayload,
-  tabId: number
+  tabId: number,
+  precheck?: Precheck
 ): Promise<GetReturnType<T>> {
   const previous = windowLock;
   let release!: () => void;
@@ -297,6 +324,12 @@ async function enqueueWindow<T extends AsyncRequestType>(
 
   await previous;
   try {
+    const refusal = await precheck?.();
+    if (refusal) {
+      release();
+      return refusal as GetReturnType<T>;
+    }
+
     return await showWindow(request, data, tabId, release);
   } catch (e) {
     release();

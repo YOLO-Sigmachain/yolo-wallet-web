@@ -1,4 +1,5 @@
 import { createRouter, createWebHashHistory, RouteRecordRaw } from "vue-router";
+import { FEATURE_LEDGER, FEATURE_SIGMA_USD } from "@/constants/yolo";
 import { loadDAppsLocale } from "@/i18n";
 import AssetsView from "@/views/assets/AssetsView.vue";
 
@@ -25,6 +26,7 @@ const routes: Array<RouteRecordRaw> = [
     path: "/add/hw/ledger",
     name: "add-hw-ledger",
     component: () => import("@/views/add/LedgerConnectView.vue"),
+    beforeEnter: () => FEATURE_LEDGER || { name: "add-wallet" },
     meta: { fullPage: true }
   },
   {
@@ -69,11 +71,15 @@ const routes: Array<RouteRecordRaw> = [
         name: "wallet-optimization",
         component: () => import("@/dapps/wallet-optimization/WalletOptimizationDApp.vue")
       },
-      {
-        path: "sigmausd-protocol",
-        name: "sigmausd-protocol",
-        component: () => import("@/dapps/sigma-usd/SigmaUSDView.vue")
-      },
+      ...(FEATURE_SIGMA_USD
+        ? [
+            {
+              path: "sigmausd-protocol",
+              name: "sigmausd-protocol",
+              component: () => import("@/dapps/sigma-usd/SigmaUSDView.vue")
+            }
+          ]
+        : []),
       {
         path: "native-tokens",
         component: () => import("@/dapps/native-tokens/NativeTokensDApp.vue"),

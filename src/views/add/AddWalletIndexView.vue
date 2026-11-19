@@ -9,12 +9,12 @@ import { Link } from "@/components/ui/link";
 import LedgerLogo from "@/assets/images/hw-devices/ledger-logo.svg";
 import { browser } from "@/common/browser";
 import { EXT_ENTRY_ROOT } from "@/constants/extension";
+import { FEATURE_LEDGER, INFO_LINKS } from "@/constants/yolo";
 
 const wallet = useWalletStore();
 const { t } = useI18n();
 
 const hasWallets = computed(() => wallet.id !== 0);
-const commitHash = import.meta.env.GIT_COMMIT_HASH;
 
 /**
  * Navigate to a route in a new tab
@@ -105,7 +105,7 @@ const paths = [
           </Button>
         </router-link>
 
-        <router-link v-slot="{ navigate }" to="/add/hw/ledger" custom>
+        <router-link v-if="FEATURE_LEDGER" v-slot="{ navigate }" to="/add/hw/ledger" custom>
           <Button
             variant="ghost"
             class="text-muted-foreground self-center"
@@ -124,18 +124,16 @@ const paths = [
       }}</Button>
 
       <I18nT
+        v-if="INFO_LINKS.termsOfUse"
         keypath="wallet.index.kyaAgreement"
         tag="p"
         class="text-muted-foreground px-6 text-center text-xs text-balance"
         scope="global"
       >
         <template #termsOfUse>
-          <Link
-            external
-            class="text-foreground text-nowrap"
-            :href="`https://github.com/nautls/nautilus-wallet/blob/${commitHash}/docs/legal/kya.md`"
-            >{{ t("common.termsOfUse") }}</Link
-          >
+          <Link external class="text-foreground text-nowrap" :href="INFO_LINKS.termsOfUse">{{
+            t("common.termsOfUse")
+          }}</Link>
         </template>
       </I18nT>
     </div>

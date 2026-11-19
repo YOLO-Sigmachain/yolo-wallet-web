@@ -12,6 +12,7 @@ import {
   DrawerTitle
 } from "@/components/ui/drawer";
 import { ToastAction, useToast } from "@/components/ui/toast";
+import { explorerLink } from "@/common/explorer";
 import { extractErrorMessage } from "@/common/utils";
 import { TransactionBuilderFunction } from "@/types/internal";
 import TransactionSign from "./TransactionSign.vue";
@@ -67,7 +68,7 @@ async function buildTransaction() {
 }
 
 function openExplorer(txId: string) {
-  const url = new URL(`/transactions/${txId}`, app.settings.explorerUrl).toString();
+  const url = explorerLink(app.settings.explorerUrl, "transaction", txId);
   window.open(url, "_blank");
 }
 

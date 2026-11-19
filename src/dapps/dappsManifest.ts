@@ -2,6 +2,7 @@ import { Component } from "vue";
 import { CombineIcon, ShapesIcon } from "@lucide/vue";
 import { PickupKeys } from "vue-i18n";
 import { ComponentProps } from "@/composables/useProgrammaticDialog";
+import { FEATURE_SIGMA_USD } from "@/constants/yolo";
 import { MessageSchema } from "@/i18n";
 import SigmaUSDLogo from "./sigma-usd/sigmausd-logo.svg";
 
@@ -25,12 +26,16 @@ function component<T extends Component>(
 }
 
 export const dappsManifest: DAppManifestItem[] = [
-  {
-    titleKeyPath: "sigmaUsd.title",
-    summaryKeyPath: "sigmaUsd.summary",
-    icon: component(SigmaUSDLogo),
-    path: "/dapps/sigmausd-protocol"
-  },
+  ...(FEATURE_SIGMA_USD
+    ? [
+        {
+          titleKeyPath: "sigmaUsd.title",
+          summaryKeyPath: "sigmaUsd.summary",
+          icon: component(SigmaUSDLogo),
+          path: "/dapps/sigmausd-protocol"
+        } satisfies DAppManifestItem
+      ]
+    : []),
   {
     titleKeyPath: "walletOptimizer.title",
     summaryKeyPath: "walletOptimizer.summary",

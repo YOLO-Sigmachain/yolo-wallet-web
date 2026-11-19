@@ -29,7 +29,7 @@
     "healthy": "健康",
     "unhealthy": "不健康",
     "authenticate": "认证",
-    "buyErg": "购买 ERG",
+    "buyErg": "购买 @:{'brand.coinTicker'}",
     "showMore": "显示更多",
     "showLess": "收起",
     "backup": "备份",
@@ -222,7 +222,7 @@
     "sessionLocked": "会话已结束",
     "lock": "锁定",
     "unlock": "解锁",
-    "unlockTitle": "解锁 Nautilus",
+    "unlockTitle": "解锁 @:{'brand.walletName'}",
     "unlockDesc": "输入您的主密码以解锁您的钱包。",
     "unlockFailed": "会话解锁失败",
     "minPasswordLength": "密码至少需要 {min} 个字符",
@@ -265,7 +265,7 @@
     },
     "alerts": {
       "demurrage": "您可能很快会产生滞纳费用",
-      "demurrageDesc": "持有代币的 UTxO 必须有足够的 ERG 来支付滞纳费用，否则您有可能失去它们。合并您的资产以避免此问题。",
+      "demurrageDesc": "持有代币的 UTxO 必须有足够的 @:{'brand.coinTicker'} 来支付滞纳费用，否则您有可能失去它们。合并您的资产以避免此问题。",
       "fragmentation": "您的钱包看起来很分散",
       "fragmentationDesc": "考虑优化钱包以提高性能和效率。",
       "backup": "您的钱包尚未备份",
@@ -273,9 +273,9 @@
       "backupNow": "立即备份"
     },
     "index": {
-      "title": "欢迎使用 Nautilus 钱包",
+      "title": "欢迎使用 @:{'brand.walletName'}",
       "subtitle": "创建新钱包，或使用您已有的钱包。",
-      "kyaAgreement": "继续操作即表示您同意 Nautilus 的 {termsOfUse}。",
+      "kyaAgreement": "继续操作即表示您同意 @:{'brand.walletName'} 的 {termsOfUse}。",
       "create": "创建新钱包",
       "createDesc": "从新钱包开始",
       "connect": "连接 Ledger 钱包",
@@ -316,8 +316,8 @@
       "success": "钱包已连接",
       "popupViewMode": "弹出视图",
       "sidePanelViewMode": "侧面板视图",
-      "successDesc": "您的 Ledger 设备已成功连接。您现在可以在浏览器的 {viewMode} 中打开 Nautilus 钱包。",
-      "openInViewMode": "在 {viewMode} 中打开 Nautilus"
+      "successDesc": "您的 Ledger 设备已成功连接。您现在可以在浏览器的 {viewMode} 中打开 @:{'brand.walletName'}。",
+      "openInViewMode": "在 {viewMode} 中打开 @:{'brand.walletName'}"
     },
     "backup": {
       "title": "恢复短语备份",
@@ -342,7 +342,7 @@
       "language": "语言",
       "currency": "货币",
       "colorMode": "颜色主题",
-      "colorModeDesc": "选择 Nautilus 的外观，或跟随系统设置。",
+      "colorModeDesc": "选择 @:{'brand.walletName'} 的外观，或跟随系统设置。",
       "colorModeAuto": "系统",
       "colorModeLight": "浅色",
       "colorModeDark": "深色",
@@ -354,7 +354,7 @@
       "nsfwTokensBlacklist": "NSFW 代币",
       "scamTokensBlacklist": "骗局代币",
       "network": "网络",
-      "networkDesc": "选择 Nautilus 连接的服务器。",
+      "networkDesc": "选择 @:{'brand.walletName'} 连接的服务器。",
       "gqlServer": "GraphQL 服务器",
       "requiredGql": "请输入 GraphQL 服务器 URL",
       "wrongServerNetwork": "服务器必须与钱包位于同一网络",
@@ -370,7 +370,7 @@
       "advanced": "高级",
       "advancedDesc": "大多数人无需更改的设置。",
       "ledger": "Ledger 连接",
-      "ledgerTransportDesc": "选择 Nautilus 连接 Ledger 硬件钱包的方式。"
+      "ledgerTransportDesc": "选择 @:{'brand.walletName'} 连接 Ledger 硬件钱包的方式。"
     },
     "wallet": {
       "walletNameDesc": "为您的钱包设置一个名称。",
@@ -443,7 +443,7 @@
   "connector": {
     "notSecure": "不安全",
     "connect": {
-      "header": "{host} 请求与 Nautilus 连接。",
+      "header": "{host} 请求与 @:{'brand.walletName'} 连接。",
       "connect": "连接"
     },
     "auth": {
@@ -465,7 +465,7 @@
     }
   },
   "validation": {
-    "invalidAddress": "请输入有效的 Ergo 地址",
+    "invalidAddress": "请输入有效的 @:{'brand.coinName'} 地址",
     "invalidRecoveryPhrase": "请输入有效的恢复短语",
     "invalidPublicKey": "请输入有效的扩展公钥",
     "invalidUrl": "请输入有效的 URL，例如 https://example.com",

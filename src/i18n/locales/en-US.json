@@ -29,7 +29,7 @@
     "healthy": "Healthy",
     "unhealthy": "Unhealthy",
     "authenticate": "Authenticate",
-    "buyErg": "Buy ERG",
+    "buyErg": "Buy @:{'brand.coinTicker'}",
     "showMore": "Show more",
     "showLess": "Show less",
     "backup": "Back up",
@@ -222,7 +222,7 @@
     "sessionLocked": "Session ended",
     "lock": "Lock",
     "unlock": "Unlock",
-    "unlockTitle": "Unlock Nautilus",
+    "unlockTitle": "Unlock @:{'brand.walletName'}",
     "unlockDesc": "Enter your master password to unlock your wallets.",
     "unlockFailed": "Failed to unlock session",
     "minPasswordLength": "Password must be {min} characters or more",
@@ -265,7 +265,7 @@
     },
     "alerts": {
       "demurrage": "You may soon incur demurrage",
-      "demurrageDesc": "UTxOs holding tokens must have sufficient ERG to cover demurrage fee, or you risk losing them. Consolidate your assets to avoid this.",
+      "demurrageDesc": "UTxOs holding tokens must have sufficient @:{'brand.coinTicker'} to cover demurrage fee, or you risk losing them. Consolidate your assets to avoid this.",
       "fragmentation": "Your wallet looks fragmented",
       "fragmentationDesc": "Consider optimizing your wallet for improved performance and efficiency.",
       "backup": "Your wallet isn't backed up",
@@ -273,9 +273,9 @@
       "backupNow": "Back up now"
     },
     "index": {
-      "title": "Welcome to Nautilus Wallet",
+      "title": "Welcome to @:{'brand.walletName'}",
       "subtitle": "Create a new wallet or bring one you already have.",
-      "kyaAgreement": "By proceeding, you agree to Nautilus' {termsOfUse}.",
+      "kyaAgreement": "By proceeding, you agree to the @:{'brand.walletName'} {termsOfUse}.",
       "create": "Create a new wallet",
       "createDesc": "Start fresh with a new wallet",
       "connect": "Connect a Ledger wallet",
@@ -316,8 +316,8 @@
       "success": "Wallet connected",
       "popupViewMode": "popup",
       "sidePanelViewMode": "side panel",
-      "successDesc": "Your Ledger device has been successfully connected. You can now open Nautilus Wallet in the browser's {viewMode}.",
-      "openInViewMode": "Open Nautilus in the {viewMode}"
+      "successDesc": "Your Ledger device has been successfully connected. You can now open @:{'brand.walletName'} in the browser's {viewMode}.",
+      "openInViewMode": "Open @:{'brand.walletName'} in the {viewMode}"
     },
     "backup": {
       "title": "Recovery phrase backup",
@@ -339,10 +339,11 @@
     "global": {
       "languageAndRegion": "Language and region",
       "languageAndRegionDesc": "Select your language and the currency to show asset values in.",
+      "languageDesc": "Select your language.",
       "language": "Language",
       "currency": "Currency",
       "colorMode": "Color theme",
-      "colorModeDesc": "Choose how Nautilus looks, or follow your system setting.",
+      "colorModeDesc": "Choose how @:{'brand.walletName'} looks, or follow your system setting.",
       "colorModeAuto": "System",
       "colorModeLight": "Light",
       "colorModeDark": "Dark",
@@ -354,7 +355,7 @@
       "nsfwTokensBlacklist": "NSFW tokens",
       "scamTokensBlacklist": "Scam tokens",
       "network": "Network",
-      "networkDesc": "Choose the servers Nautilus connects to.",
+      "networkDesc": "Choose the servers @:{'brand.walletName'} connects to.",
       "gqlServer": "GraphQL server",
       "requiredGql": "Enter a GraphQL server URL",
       "wrongServerNetwork": "Server must be on the same network as the wallet",
@@ -370,7 +371,7 @@
       "advanced": "Advanced",
       "advancedDesc": "Settings most people don't need to change.",
       "ledger": "Ledger connection",
-      "ledgerTransportDesc": "Select how Nautilus connects to your Ledger hardware wallet."
+      "ledgerTransportDesc": "Select how @:{'brand.walletName'} connects to your Ledger hardware wallet."
     },
     "wallet": {
       "walletNameDesc": "Set a name for your wallet.",
@@ -437,13 +438,14 @@
   },
   "about": {
     "nautilusWallet": "Nautilus Wallet",
+    "forkOf": "A fork of {upstream}",
     "quote": "Built in secrecy, sourcing parts from unnamed sources. Roams the seas beyond the reach of land-based governments.",
     "donation": "Support Nautilus Wallet development with a donation."
   },
   "connector": {
     "notSecure": "Not secure",
     "connect": {
-      "header": "{host} requests to connect with Nautilus.",
+      "header": "{host} requests to connect with @:{'brand.walletName'}.",
       "connect": "Connect"
     },
     "auth": {
@@ -465,7 +467,7 @@
     }
   },
   "validation": {
-    "invalidAddress": "Enter a valid Ergo address",
+    "invalidAddress": "Enter a valid @:{'brand.coinName'} address",
     "invalidRecoveryPhrase": "Enter a valid recovery phrase",
     "invalidPublicKey": "Enter a valid extended public key",
     "invalidUrl": "Enter a valid URL, like https://example.com",

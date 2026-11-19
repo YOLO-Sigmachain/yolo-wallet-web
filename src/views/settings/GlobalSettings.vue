@@ -38,6 +38,12 @@ import {
 } from "@/chains/ergo/services/graphQlService";
 import { TransportType } from "@/common/ledger";
 import { cn } from "@/common/utils";
+import {
+  FEATURE_LEDGER,
+  FEATURE_NFT_SANDBOX,
+  FEATURE_PRICES,
+  FEATURE_TOKEN_BLACKLIST
+} from "@/constants/yolo";
 import { LANGUAGE_LABELS, setLocale, SUPPORTED_LOCALES } from "@/i18n";
 import { validUrl } from "@/validators";
 import MasterPasswordSettings from "./MasterPasswordSettings.vue";
@@ -86,6 +92,10 @@ const currentLocale = computed(() =>
 );
 
 onMounted(async () => {
+  if (FEATURE_PRICES) await loadCurrencies();
+});
+
+async function loadCurrencies() {
   currencyState.loading = true;
 
   const newCurrencies = await coinGeckoService.getSupportedCurrencyConversion();
@@ -94,7 +104,7 @@ onMounted(async () => {
   }
 
   currencyState.loading = false;
-});
+}
 
 watch(explorerUrl, async () => {
   const { valid } = await r$.explorerUrl.$validate();
@@ -190,7 +200,11 @@ const { r$ } = useRegle(
     <Card>
       <CardHeader>
         <CardTitle>{{ t("settings.global.languageAndRegion") }}</CardTitle>
-        <CardDescription>{{ t("settings.global.languageAndRegionDesc") }}</CardDescription>
+        <CardDescription>{{
+          FEATURE_PRICES
+            ? t("settings.global.languageAndRegionDesc")
+            : t("settings.global.languageDesc")
+        }}</CardDescription>
       </CardHeader>
 
       <CardContent class="grid grid-cols-[auto_1fr] items-center gap-4">
@@ -255,7 +269,7 @@ const { r$ } = useRegle(
           </Popover>
         </div>
 
-        <div class="contents">
+        <div v-if="FEATURE_PRICES" class="contents">
           <Label>{{ t("settings.global.currency") }}</Label>
           <Popover v-model:open="currencyState.isPopoverOpen">
             <PopoverTrigger as-child>
@@ -332,7 +346,7 @@ const { r$ } = useRegle(
     <MasterPasswordSettings />
     <UnlockSessionSettings />
 
-    <Card>
+    <Card v-if="FEATURE_TOKEN_BLACKLIST">
       <CardHeader>
         <CardTitle>{{ t("settings.global.tokenBlacklists") }}</CardTitle>
         <CardDescription>{{ t("settings.global.tokenBlacklistsDesc") }}</CardDescription>
@@ -380,7 +394,7 @@ const { r$ } = useRegle(
           <Input id="explorer-url" v-model="explorerUrl" />
         </FormField>
 
-        <FormField :validation="r$.ipfsGateway">
+        <FormField v-if="FEATURE_NFT_SANDBOX" :validation="r$.ipfsGateway">
           <Label for="ipfs-gateway">{{ t("settings.global.ipfsGateway") }}</Label>
           <Input id="ipfs-gateway" v-model="ipfsGateway" />
         </FormField>
@@ -394,7 +408,7 @@ const { r$ } = useRegle(
       </CardHeader>
 
       <CardContent class="grid grid-cols-[1fr_auto] gap-4">
-        <div class="col-span-2 grid grid-cols-subgrid items-start">
+        <div v-if="FEATURE_LEDGER" class="col-span-2 grid grid-cols-subgrid items-start">
           <Label class="flex flex-col items-start gap-1">
             {{ t("settings.global.ledger") }}
             <span class="text-muted-foreground text-xs font-normal hyphens-auto">

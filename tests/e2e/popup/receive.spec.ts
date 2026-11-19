@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { COIN_TICKER } from "../../../src/constants/yolo";
 import { expect, fundWallet, test } from "../fixtures/test";
 import { addressOf, WALLET_A } from "../fixtures/wallets";
 import { connectDapp, invoke } from "../pages/connector";
@@ -33,9 +34,9 @@ test.describe("receive", () => {
     await expect(rows.nth(0)).toContainText(shorten(addr2));
     await expect(rows.nth(0)).toContainText("Unused");
     await expect(rows.nth(1)).toContainText(shorten(addr1));
-    await expect(rows.nth(1)).toContainText(/2\.50* ERG/);
+    await expect(rows.nth(1)).toContainText(new RegExp(`2\\.50* ${COIN_TICKER}`));
     await expect(rows.nth(2)).toContainText(shorten(addr0));
-    await expect(rows.nth(2)).toContainText(/10(\.0+)? ERG\s*\+2/);
+    await expect(rows.nth(2)).toContainText(new RegExp(`10(\\.0+)? ${COIN_TICKER}\\s*\\+2`));
 
     await expect(rows.nth(2).getByRole("checkbox")).toBeChecked();
   });

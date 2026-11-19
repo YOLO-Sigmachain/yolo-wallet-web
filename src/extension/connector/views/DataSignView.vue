@@ -19,6 +19,7 @@ import { JsonViewer } from "@/components/ui/json-viewer";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { signMessage } from "@/chains/ergo/signing";
 import { useActivationDelay } from "@/composables/useActivationDelay";
+import { NETWORK } from "@/constants/ergo";
 import { usePasswordPrompt } from "@/composables/usePasswordPrompt";
 import { connectedDAppsDbService } from "@/database/connectedDAppsDbService";
 import RequestHeader from "@/extension/connector/components/RequestHeader.vue";
@@ -70,7 +71,8 @@ onMounted(async () => {
   request.value = req;
   walletId.value = connection.walletId;
 
-  ergoMessage = ErgoMessage.fromData(req.data.message);
+  // the network byte keeps the signature from being valid for Ergo verifiers
+  ergoMessage = ErgoMessage.fromData(req.data.message, NETWORK);
   messageData.value = decodeMessageData(ergoMessage);
   messageType.value = decodeMessageType(ergoMessage);
   encodedMessage.value = ergoMessage.encode();

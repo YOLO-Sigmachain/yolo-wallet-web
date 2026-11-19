@@ -103,4 +103,4 @@ class SpectrumService {
   }
 }
 
-export const spectrumService = new SpectrumService();
+export const spectrumService = /* @__PURE__ */ new SpectrumService();

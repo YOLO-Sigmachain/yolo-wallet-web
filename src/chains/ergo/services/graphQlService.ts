@@ -1,4 +1,4 @@
-import { Address, Info, State, Token } from "@ergo-graphql/types";
+import { Address, Header, Info, State, Token } from "@ergo-graphql/types";
 import {
   createGqlOperation,
   ErgoGraphQLProvider,
@@ -12,7 +12,12 @@ import { storage } from "webextension-polyfill";
 import { safeSigmaDecode } from "@/chains/ergo/serialization";
 import { bn } from "@/common/bigNumber";
 import { log } from "@/common/logger";
-import { ERG_TOKEN_ID, MAINNET } from "@/constants/ergo";
+import {
+  DEFAULT_GRAPHQL_URL,
+  ERG_TOKEN_ID,
+  GENESIS_HEADER_ID,
+  SERVER_NETWORK
+} from "@/constants/ergo";
 import { utxosDbService } from "@/database/utxosDbService";
 import { Registers } from "@/types/connector";
 import { IAssetInfo } from "@/types/database";
@@ -38,25 +43,34 @@ export type UnspentBoxesInfo = {
 export const MIN_SERVER_VERSION = [0, 4, 4];
 const MAX_PARAMS_PER_REQUEST = 20;
 
-const FALLBACK_GRAPHQL_SERVERS = MAINNET
-  ? ["https://gql.ergoplatform.com/", "https://graphql.erg.zelcore.io/"]
-  : [];
+export const DEFAULT_SERVER_URL = DEFAULT_GRAPHQL_URL;
 
-export const DEFAULT_SERVER_URL = MAINNET
-  ? "https://explore.sigmaspace.io/api/graphql"
-  : "https://gql-testnet.ergoplatform.com/";
-
-const checkServerInfo = createGqlOperation<{ info: Info; state: State }>(
-  "query info { info { version } state { network } }"
+const checkServerInfo = createGqlOperation<{
+  info: Info;
+  state: State;
+  blockHeaders: Pick<Header, "headerId" | "mainChain">[];
+}>(
+  "query info { info { version } state { network } blockHeaders(height: 1) { headerId mainChain } }"
 );
 
-export async function getServerInfo(url: string): Promise<{ network: string; version: string }> {
+export type ServerInfo = {
+  network: string;
+  version: string;
+  /** Id of the main chain header at height 1. */
+  genesisHeaderId: string | undefined;
+};
+
+export async function getServerInfo(url: string): Promise<ServerInfo> {
   const response = await checkServerInfo(undefined, url);
   if (!response.data) throw new Error(`No data returned from ${url}.`);
 
+  const headers = response.data.blockHeaders ?? [];
+  const genesis = headers.find((h) => h.mainChain !== false) ?? headers[0];
+
   return {
     network: response.data.state.network,
-    version: response.data.info.version
+    version: response.data.info.version,
+    genesisHeaderId: genesis?.headerId
   };
 }
 
@@ -74,14 +88,81 @@ export async function validateServerVersion(url: string): Promise<boolean> {
   }
 }
 
+/** Whether the server at `url` serves this build's chain. `false` when it can't be reached. */
 export async function validateServerNetwork(url: string): Promise<boolean> {
   try {
-    const response = await getServerInfo(url);
-
-    return MAINNET ? response.network === "mainnet" : response.network === "testnet";
+    return isExpectedServer(await getServerInfo(url));
   } catch {
     return false;
   }
+}
+
+export type ExpectedServer = { network: string; genesisHeaderId: string | undefined };
+
+/**
+ * Whether a server serves the chain this build was made for. The header at height 1 decides:
+ * an Ergo server reports the same `state.network` names. The network name is only enforced
+ * when the build has no genesis header id, as on devnets.
+ */
+export function isExpectedServer(
+  info: Pick<ServerInfo, "network" | "genesisHeaderId">,
+  expected: ExpectedServer = { network: SERVER_NETWORK, genesisHeaderId: GENESIS_HEADER_ID }
+): boolean {
+  if (expected.genesisHeaderId) {
+    if (info.genesisHeaderId !== expected.genesisHeaderId) return false;
+    if (!isExpectedServerNetwork(info.network, expected.network)) {
+      log.warn(`Server reports network "${info.network}", expected "${expected.network}".`);
+    }
+
+    return true;
+  }
+
+  log.warn("No genesis header id is set for this build; checking the server's network name only.");
+  return isExpectedServerNetwork(info.network, expected.network);
+}
+
+/** Whether a server's `state.network` is the one this build was made for. */
+export function isExpectedServerNetwork(network: unknown, expected = SERVER_NETWORK): boolean {
+  return typeof network === "string" && network === expected;
+}
+
+export const WRONG_SERVER_NETWORK_ERROR =
+  "The GraphQL server is not on this wallet's network. Change it in the settings.";
+
+// definitive results only: a server that can't be reached is checked again next time
+const serverNetworkChecks = new Map<string, Promise<boolean>>();
+
+/**
+ * Whether the server at `url` serves this build's chain, cached per URL for the session.
+ * Rejects when the server can't be reached; that outcome is not cached.
+ */
+export function isServerOnNetwork(url: string): Promise<boolean> {
+  let check = serverNetworkChecks.get(url);
+  if (!check) {
+    check = getServerInfo(url).then((info) => isExpectedServer(info));
+    serverNetworkChecks.set(url, check);
+    check.catch(() => serverNetworkChecks.delete(url));
+  }
+
+  return check;
+}
+
+/** Throws unless the server at `url` serves this build's chain, failing closed when unreachable. */
+export async function assertServerNetwork(url: string): Promise<void> {
+  let matches: boolean;
+  try {
+    matches = await isServerOnNetwork(url);
+  } catch (e) {
+    throw new Error(`The GraphQL server can't be reached to check its network: ${errorText(e)}`, {
+      cause: e
+    });
+  }
+
+  if (!matches) throw new Error(WRONG_SERVER_NETWORK_ERROR);
+}
+
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
 }
 
 const ADDRESS_INFO_QUERY = `query addresses($addresses: [String!]!) { addresses(addresses: $addresses) { address used balance { nanoErgs assets { amount tokenId } } } }`;
@@ -99,6 +180,7 @@ type TokensResponse = { tokens: Token[] };
 type MempoolTransactionsResponse = { mempool: { transactions: { transactionId: string }[] } };
 
 class GraphQLService extends ErgoGraphQLProvider<string> {
+  #url: string = DEFAULT_SERVER_URL;
   #getAddressInfo;
   #getCurrentHeight;
   #getChainParams;
@@ -109,7 +191,7 @@ class GraphQLService extends ErgoGraphQLProvider<string> {
   constructor() {
     super({
       url: DEFAULT_SERVER_URL,
-      retry: { attempts: 5, delay: 500, fallbacks: FALLBACK_GRAPHQL_SERVERS }
+      retry: { attempts: 5, delay: 500 }
     });
 
     this.setBigIntMapper((value) => value);
@@ -123,10 +205,35 @@ class GraphQLService extends ErgoGraphQLProvider<string> {
     this.#checkMempoolTxs = this.createOperation<MempoolTransactionsResponse>(MEMPOOL_TXS_QUERY);
   }
 
+  /** The server requests are sent to. */
+  get url(): string {
+    return this.#url;
+  }
+
+  override setUrl(url: string): this {
+    this.#url = url;
+    super.setUrl(url);
+    return this;
+  }
+
+  /** Throws unless the current server serves this build's chain. */
+  assertServerNetwork(): Promise<void> {
+    return assertServerNetwork(this.#url);
+  }
+
   #loadServerUrl() {
-    storage.local
-      .get("settings")
-      .then((s) => this.setUrl((s.graphQLServer as string) ?? DEFAULT_SERVER_URL));
+    // settings are stored serialized under the "settings" key
+    storage.local.get("settings").then((s) => {
+      let url: string | undefined;
+      try {
+        const raw = s.settings as string | undefined;
+        url = raw ? JSON.parse(raw).graphQLServer : undefined;
+      } catch (e) {
+        log.error("Failed to read the GraphQL server from the settings", e);
+      }
+
+      this.setUrl(url || DEFAULT_SERVER_URL);
+    });
   }
 
   async getAddressesInfo(addresses: string[]): Promise<AddressInfo[]> {

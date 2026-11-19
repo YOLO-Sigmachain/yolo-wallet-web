@@ -16,9 +16,11 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { bn } from "@/common/bigNumber";
+import { explorerLink } from "@/common/explorer";
 import { useFormat } from "@/composables";
 import { useProgrammaticDialog } from "@/composables/useProgrammaticDialog";
 import { ERG_TOKEN_ID } from "@/constants/ergo";
+import { COIN_TICKER, FEATURE_LEDGER } from "@/constants/yolo";
 import { AddressState } from "@/types/internal";
 
 const app = useAppStore();
@@ -26,7 +28,7 @@ const wallet = useWalletStore();
 const format = useFormat();
 const { t } = useI18n();
 
-const isLedger = computed(() => wallet.type === "ledger");
+const isLedger = computed(() => FEATURE_LEDGER && wallet.type === "ledger");
 const addresses = computed(() => wallet.filteredAddresses.slice().reverse());
 const canAddNewAddress = computed(() => wallet.settings.addressFilter !== "active");
 
@@ -55,11 +57,12 @@ function getFormattedErgBalance(address: StateAddress, decimals = 3): string | u
   let erg = address.assets?.find((a) => a.tokenId === ERG_TOKEN_ID)?.confirmedAmount;
   if (!erg) erg = bn(0);
 
-  return `${format.number.decimal(erg, decimals, 1_000)} ERG`;
+  return `${format.number.decimal(erg, decimals, 1_000)} ${COIN_TICKER}`;
 }
 
 function openExplorer(address: string | undefined) {
-  const url = new URL(`/addresses/${address}`, app.settings.explorerUrl).toString();
+  if (!address) return;
+  const url = explorerLink(app.settings.explorerUrl, "address", address);
   window.open(url, "_blank");
 }
 </script>

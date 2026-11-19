@@ -25,4 +25,4 @@ class AssetPricingService {
   }
 }
 
-export const assetPricingService = new AssetPricingService();
+export const assetPricingService = /* @__PURE__ */ new AssetPricingService();

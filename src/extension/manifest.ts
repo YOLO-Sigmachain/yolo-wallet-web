@@ -1,6 +1,13 @@
 import type { Manifest } from "webextension-polyfill";
 import pkg from "../../package.json" with { type: "json" };
 import { EXT_ENTRY_ROOT } from "../constants/extension.ts";
+import {
+  FIREFOX_EXTENSION_ID,
+  FIREFOX_EXTENSION_ID_TESTNET,
+  UPSTREAM_NAME,
+  WALLET_NAME,
+  WALLET_SHORT_NAME
+} from "../constants/yolo.ts";
 
 type Network = "mainnet" | "testnet";
 type Browser = "chrome" | "firefox";
@@ -18,16 +25,16 @@ function buildIcons(mode: string, network: Network) {
 }
 
 function buildTitle(mode: string, network: Network) {
-  if (mode === "staging") return "Nautilus Abyss";
-  return network === "mainnet" ? "Nautilus Wallet" : "Nautilus Wallet (Testnet)";
+  if (mode === "staging") return `${WALLET_NAME} (Canary)`;
+  return network === "mainnet" ? WALLET_NAME : `${WALLET_NAME} (Testnet)`;
 }
 
 function buildDescription(mode: string, network: Network) {
-  if (mode === "staging")
-    return "Canary distribution of Nautilus Wallet, for testing and development purposes.";
+  const fork = `A fork of ${UPSTREAM_NAME}.`;
+  if (mode === "staging") return `Canary build of ${WALLET_NAME}, for testing only. ${fork}`;
   return network === "mainnet"
-    ? "__MSG_extDescription__" // localized in public/_locales
-    : "Testnet distribution of Nautilus Wallet";
+    ? `Wallet for the YOLO blockchain. ${fork}`
+    : `Testnet build of ${WALLET_NAME}, for the YOLO testnet. ${fork}`;
 }
 
 function buildVersion() {
@@ -47,9 +54,8 @@ export function buildManifest(
   return {
     manifest_version: 3,
     name: buildTitle(mode, network),
-    short_name: "Nautilus",
+    short_name: WALLET_SHORT_NAME,
     description: buildDescription(mode, network),
-    default_locale: "en",
     version: buildVersion(),
     icons: buildIcons(mode, network),
     content_security_policy: {
@@ -93,7 +99,9 @@ export function buildManifest(
         {
           background: { scripts: [r("background/background.ts")] },
           browser_specific_settings: {
-            gecko: { id: "{35bc2a66-11b8-410d-8c0e-463db6744795}" }
+            gecko: {
+              id: network === "testnet" ? FIREFOX_EXTENSION_ID_TESTNET : FIREFOX_EXTENSION_ID
+            }
           },
           sidebar_action: {
             default_panel: r("popup/index.html"),

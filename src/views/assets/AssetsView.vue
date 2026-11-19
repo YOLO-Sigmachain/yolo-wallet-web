@@ -7,7 +7,7 @@ import { useAppStore } from "@/stores/appStore";
 import { useAssetsStore } from "@/stores/assetsStore";
 import { AssetBalance, useWalletStore } from "@/stores/walletStore";
 import { AssetIcon, AssetImageSandbox, AssetInfoDialog } from "@/components/asset";
-import BuyErgButton from "@/components/BuyErgButton.vue";
+import BuyErgButtonComponent from "@/components/BuyErgButton.vue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -20,6 +20,7 @@ import { isErg } from "@/common/utils";
 import { useFormat } from "@/composables/useFormat";
 import { useProgrammaticDialog } from "@/composables/useProgrammaticDialog";
 import { ERG_TOKEN_ID } from "@/constants/ergo";
+import { COIN_TICKER, FEATURE_BUY, FEATURE_PRICES } from "@/constants/yolo";
 import WalletAlerts from "./components/WalletAlerts.vue";
 
 const app = useAppStore();
@@ -28,6 +29,9 @@ const wallet = useWalletStore();
 const format = useFormat();
 
 const { t } = useI18n({ useScope: "global" });
+
+// a constant condition here, unlike a template v-if, lets the bundler drop the component
+const BuyErgButton = FEATURE_BUY ? BuyErgButtonComponent : undefined;
 
 const filter = ref("");
 const currentTab = ref<"tokens" | "collectibles">("tokens");
@@ -39,6 +43,10 @@ const tokens = computed(() => filtered(wallet.nonArtworkBalance));
 const collectibles = computed(() => filtered(wallet.artworkBalance));
 const normalizedFilter = computed(() =>
   filter.value !== "" ? filter.value.trim().toLocaleLowerCase() : filter.value
+);
+
+const coinBalance = computed(
+  () => wallet.nonArtworkBalance.find((a) => a.tokenId === ERG_TOKEN_ID)?.balance ?? bn(0)
 );
 
 const walletTotal = computed(() =>
@@ -77,7 +85,7 @@ function formatCurrencyAmount(value: BigNumber, decimals?: number): string {
 }
 
 function formatCoinPrice(amount: number, decimals = 9): string {
-  return `Σ ${format.number.decimal(BigNumber(amount ?? 0), decimals)}`;
+  return `${format.number.decimal(BigNumber(amount ?? 0), decimals)} ${COIN_TICKER}`;
 }
 
 function openAssetInfoDialog(tokenId: string) {
@@ -92,15 +100,18 @@ function openAssetInfoDialog(tokenId: string) {
       <div class="flex cursor-default items-center justify-around bg-transparent py-4">
         <div>
           <h2 class="text-2xl">
-            <span v-if="!app.settings.hideBalances"
+            <span v-if="!app.settings.hideBalances && FEATURE_PRICES"
               >{{ formatCurrencyAmount(walletTotal, 2) }}
+            </span>
+            <span v-else-if="!app.settings.hideBalances" class="tabular-nums"
+              >{{ format.number.decimal(coinBalance) }} {{ COIN_TICKER }}
             </span>
             <Skeleton v-else class="inline-block h-6 w-24 animate-none font-light tracking-wider" />
           </h2>
           <p class="text-muted-foreground text-xs">{{ t("asset.totalBalance") }}</p>
         </div>
 
-        <BuyErgButton />
+        <component :is="BuyErgButton" v-if="BuyErgButton" />
       </div>
 
       <WalletAlerts />

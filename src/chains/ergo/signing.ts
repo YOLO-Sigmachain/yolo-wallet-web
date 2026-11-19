@@ -1,15 +1,17 @@
 import {
+  chunk,
   EIP12UnsignedTransaction,
   first,
   SignedInput,
   SignedTransaction,
   some
 } from "@fleet-sdk/common";
-import { ErgoMessage } from "@fleet-sdk/core";
+import { ErgoBox, ErgoMessage } from "@fleet-sdk/core";
 import { hex, randomBytes, utf8 } from "@fleet-sdk/crypto";
 import { useWalletStore } from "@/stores/walletStore";
 import { hdKeyPool } from "@/common/objectPool";
 import { addressesDbService } from "@/database/addressesDbService";
+import { utxosDbService } from "@/database/utxosDbService";
 import { IDbAddress } from "@/types/database";
 import { getChangeAddress } from "./addresses";
 import { extractAddressesFromInputs } from "./extraction";
@@ -38,6 +40,115 @@ export interface TransactionSigningParams {
 
 const wallet = useWalletStore();
 const app = useAppStore();
+
+/**
+ * Ids of the output boxes of the transactions signed in this session. They aren't on the chain
+ * yet, but a dApp may chain transactions before submitting them. The ids are computed from the
+ * signed transactions, never taken from page-supplied data.
+ */
+const signedOutputIds = new Set<string>();
+const MAX_SIGNED_OUTPUT_IDS = 1000;
+const BOX_CHECKS_PER_BATCH = 10;
+/** Most inputs that are checked before signing; a transaction with more is refused. */
+export const MAX_INPUTS_TO_CHECK = 256;
+/** Overall time limit on the backend checks, after which signing is refused. */
+export const BACKEND_CHECK_TIMEOUT_MS = 30_000;
+
+function rememberSignedOutputs(signed: SignedTransaction) {
+  signed.outputs.forEach((output, index) => {
+    const candidate = {
+      value: output.value,
+      ergoTree: output.ergoTree,
+      creationHeight: output.creationHeight,
+      assets: output.assets,
+      additionalRegisters: output.additionalRegisters
+    };
+    const boxId = new ErgoBox(candidate, signed.id, index).boxId;
+
+    if (signedOutputIds.size >= MAX_SIGNED_OUTPUT_IDS) {
+      signedOutputIds.delete(signedOutputIds.values().next().value as string);
+    }
+
+    signedOutputIds.add(boxId);
+  });
+}
+
+/**
+ * Throws unless every box the wallet is about to sign is unspent on this network's backend,
+ * is a pending output stored by this wallet, or is an output of a transaction signed earlier
+ * in this session. Every input is checked, whatever its script, because a script can carry
+ * the user's key in a form the address extraction doesn't recognise. YOLO and Ergo share keys,
+ * so without this a page could get a signature that spends the user's coins on Ergo.
+ */
+export async function assertInputsOnNetwork(
+  transaction: EIP12UnsignedTransaction,
+  inputsToSign?: number[]
+): Promise<void> {
+  const inputs = (
+    some(inputsToSign) ? inputsToSign.map((i) => transaction.inputs[i]) : transaction.inputs
+  ).filter((input) => input);
+
+  if (inputs.length > MAX_INPUTS_TO_CHECK) {
+    throw new Error(
+      `The transaction has ${inputs.length} inputs to sign, more than the ` +
+        `${MAX_INPUTS_TO_CHECK} that can be checked, so it was not signed`
+    );
+  }
+
+  const boxIds = inputs
+    .filter((input) => !signedOutputIds.has(input.boxId))
+    .map((input) => input.boxId);
+  if (boxIds.length === 0) return;
+
+  const stored = await utxosDbService.getByIds(boxIds);
+  const storedIds = new Set(stored.filter((b) => b.content).map((b) => b.id));
+  const remoteIds = boxIds.filter((id) => !storedIds.has(id));
+  if (remoteIds.length === 0) return;
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          new Error(
+            `The inputs could not be checked within ${BACKEND_CHECK_TIMEOUT_MS / 1000} s, ` +
+              `so the transaction was not signed`
+          )
+        ),
+      BACKEND_CHECK_TIMEOUT_MS
+    );
+  });
+
+  try {
+    await Promise.race([assertUnspentOnBackend(remoteIds), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function assertUnspentOnBackend(boxIds: string[]): Promise<void> {
+  for (const ids of chunk(boxIds, BOX_CHECKS_PER_BATCH)) {
+    let found: boolean[];
+    try {
+      found = await Promise.all(ids.map(isUnspentOnBackend));
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e);
+      throw new Error(
+        `The inputs can't be checked because the GraphQL server can't be reached, so the ` +
+          `transaction was not signed: ${reason}`,
+        { cause: e }
+      );
+    }
+
+    const missing = ids.find((_, i) => !found[i]);
+    if (missing) throw new Error(`Input ${missing} is not an unspent box on this network`);
+  }
+}
+
+async function isUnspentOnBackend(boxId: string): Promise<boolean> {
+  const boxes = await graphQLService.getBoxes({ where: { boxId }, from: "blockchain+mempool" });
+  return boxes.some((box) => box.boxId === boxId);
+}
 
 /**
  * Creates a EIP-28 signing message
@@ -113,6 +224,8 @@ export async function signTransaction({
   const encodedAddresses = ownAddresses.map((a) => a.script);
   const changeAddress = getChangeAddress(transaction.outputs, encodedAddresses);
 
+  await assertInputsOnNetwork(transaction, inputsToSign);
+
   const blockHeaders = isLedger ? [] : await graphQLService.getHeaders({ take: 10 });
   const changeIndex = ownAddresses.find((a) => a.script === changeAddress)?.index ?? 0;
   const prover = new Prover(deriver)
@@ -123,9 +236,11 @@ export async function signTransaction({
     .setHeaders(blockHeaders)
     .setCallback(callback);
 
-  return some(inputsToSign)
-    ? prover.signInputs(transaction, inputsToSign)
-    : prover.signTransaction(transaction);
+  if (some(inputsToSign)) return prover.signInputs(transaction, inputsToSign);
+
+  const signed = await prover.signTransaction(transaction);
+  rememberSignedOutputs(signed);
+  return signed;
 }
 
 function dbAddressMapper(a: IDbAddress) {

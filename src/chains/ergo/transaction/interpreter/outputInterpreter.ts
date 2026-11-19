@@ -1,9 +1,9 @@
 import { isValidBabelContract } from "@fleet-sdk/babel-fees-plugin";
 import { AddressType, EIP12UnsignedInput, isEmpty } from "@fleet-sdk/common";
-import { ErgoAddress, Network } from "@fleet-sdk/core";
+import { ErgoAddress } from "@fleet-sdk/core";
 import BigNumber from "bignumber.js";
 import { bn, decimalize } from "@/common/bigNumber";
-import { ERG_DECIMALS, ERG_TOKEN_ID, MAINNET } from "@/constants/ergo";
+import { ERG_DECIMALS, ERG_TOKEN_ID, NETWORK } from "@/constants/ergo";
 import { ErgoBoxCandidate } from "@/types/connector";
 import { AssetsMetadataMap, BasicAssetMetadata } from "@/types/internal";
 import { findMintedToken, MintedToken } from "./mintedToken";
@@ -14,8 +14,6 @@ export type OutputAsset = {
   metadata?: BasicAssetMetadata;
   minting?: MintedToken;
 };
-
-const network = MAINNET ? Network.Mainnet : Network.Testnet;
 
 export class OutputInterpreter {
   private readonly _box!: ErgoBoxCandidate;
@@ -28,11 +26,11 @@ export class OutputInterpreter {
   private readonly _receiver: ErgoAddress;
 
   public get receiver(): string {
-    return this._receiver.encode(network);
+    return this._receiver.encode(NETWORK);
   }
 
   public get scriptHash(): string {
-    return this._receiver.toP2SH(network);
+    return this._receiver.toP2SH(NETWORK);
   }
 
   public get receiverAddressType(): AddressType {
@@ -66,7 +64,7 @@ export class OutputInterpreter {
     minted: MintedToken | undefined = findMintedToken(inputs, [boxCandidate])
   ) {
     this._box = boxCandidate;
-    this._receiver = ErgoAddress.fromErgoTree(boxCandidate.ergoTree);
+    this._receiver = ErgoAddress.fromErgoTree(boxCandidate.ergoTree, NETWORK);
     this._inputs = inputs;
     this._metadata = metadata;
     this._addresses = addresses;

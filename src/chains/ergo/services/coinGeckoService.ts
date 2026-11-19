@@ -26,4 +26,4 @@ class CoinGeckoService {
   }
 }
 
-export const coinGeckoService = new CoinGeckoService();
+export const coinGeckoService = /* @__PURE__ */ new CoinGeckoService();

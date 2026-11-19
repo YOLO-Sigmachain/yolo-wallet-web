@@ -1,6 +1,7 @@
 import { nextTick } from "vue";
 import { createI18n } from "vue-i18n";
 import type { Composer, Locale } from "vue-i18n";
+import { COIN_NAME, COIN_TICKER, WALLET_NAME } from "@/constants/yolo";
 import type DAppsMessages from "@/dapps/locales/en-US.json";
 import type EnglishMessages from "./locales/en-US.json";
 import { russianPluralRules } from "./plural-rules/ru";
@@ -40,6 +41,19 @@ export const LANGUAGE_LABELS = new Map<Locale, string>([
   ["de-DE", "Deutsch (DE)"] //            German (Germany)
 ]);
 
+/**
+ * Names that locale messages link to with `@:{'brand.…'}`, so that they are set once in
+ * `constants/yolo.ts` and not in every locale file. Message functions, as locales are
+ * precompiled and the bundle has no message compiler.
+ */
+export const BRAND_MESSAGES = {
+  brand: {
+    walletName: () => WALLET_NAME,
+    coinTicker: () => COIN_TICKER,
+    coinName: () => COIN_NAME
+  }
+};
+
 export type MessageSchema = typeof EnglishMessages & typeof DAppsMessages;
 export type Translator = Composer["t"];
 export type DateFormatter = Composer["d"];
@@ -51,7 +65,7 @@ export function setupI18n() {
     legacy: false,
     locale: DEFAULT_LOCALE,
     fallbackLocale: DEFAULT_LOCALE,
-    messages: { [DEFAULT_LOCALE]: enUS },
+    messages: { [DEFAULT_LOCALE]: { ...enUS, ...BRAND_MESSAGES } },
     pluralRules: {
       "ru-RU": russianPluralRules
     },
@@ -94,7 +108,7 @@ export async function setLocale(locale: string): Promise<void> {
 
 async function loadLocale(locale: Locale) {
   const messages = await importLocale(locale);
-  _globalInstance.setLocaleMessage(locale, messages);
+  _globalInstance.setLocaleMessage(locale, { ...messages, ...BRAND_MESSAGES });
   return nextTick();
 }
 

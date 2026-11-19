@@ -6,7 +6,7 @@ import { useColorMode } from "@vueuse/core";
 import { Locale } from "vue-i18n";
 import { useRouter } from "vue-router";
 import HdKey from "@/chains/ergo/hdKey";
-import { graphQLService } from "@/chains/ergo/services/graphQlService";
+import { graphQLService, isServerOnNetwork } from "@/chains/ergo/services/graphQlService";
 import { log } from "@/common/logger";
 import { hdKeyPool } from "@/common/objectPool";
 import { useWebExtStorage } from "@/composables/useWebExtStorage";
@@ -60,6 +60,8 @@ const usePrivateState = defineStore("_app", () => ({
 
 export const useAppStore = defineStore("app", () => {
   const viewTitle = ref("");
+  /** The GraphQL server that is not on this build's network, if any. Blocks the UI. */
+  const wrongNetworkServer = ref<string>();
   const privateState = usePrivateState();
   const chain = useChainStore();
   const router = useRouter();
@@ -74,6 +76,7 @@ export const useAppStore = defineStore("app", () => {
   walletsDbService.onChange(() => loadWallets().catch((e) => log.error(e)));
 
   onMounted(async () => {
+    checkServerNetwork(settings.value.graphQLServer);
     await loadWallets();
 
     if (!settings.value.lastOpenedWalletId && privateState.wallets.length === 0) goTo("add-wallet");
@@ -92,6 +95,7 @@ export const useAppStore = defineStore("app", () => {
     (newServerUrl) => {
       graphQLService.setUrl(newServerUrl);
       sendBackendServerUrl(newServerUrl);
+      checkServerNetwork(newServerUrl);
     }
   );
 
@@ -160,6 +164,20 @@ export const useAppStore = defineStore("app", () => {
     return walletId;
   }
 
+  async function checkServerNetwork(url: string) {
+    let matches: boolean;
+    try {
+      matches = await isServerOnNetwork(url);
+    } catch (e) {
+      // unreachable: requests that need the chain check again and fail closed
+      log.error("Failed to check the GraphQL server's network", e);
+      return;
+    }
+
+    if (settings.value.graphQLServer !== url) return; // changed in the meantime
+    wrongNetworkServer.value = matches ? undefined : url;
+  }
+
   async function checkPendingBoxes() {
     const dbBoxes = await utxosDbService.getAllPending();
     const boxesToCheck = dbBoxes.filter(
@@ -184,7 +202,8 @@ export const useAppStore = defineStore("app", () => {
     updateWallet,
     deleteWallet,
     putWallet,
-    viewTitle
+    viewTitle,
+    wrongNetworkServer
   };
 });
 

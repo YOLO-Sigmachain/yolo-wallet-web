@@ -29,7 +29,7 @@
     "healthy": "Sain",
     "unhealthy": "À risque",
     "authenticate": "Authentifier",
-    "buyErg": "Acheter ERG",
+    "buyErg": "Acheter @:{'brand.coinTicker'}",
     "showMore": "Afficher plus",
     "showLess": "Afficher moins",
     "backup": "Sauvegarder",
@@ -222,7 +222,7 @@
     "sessionLocked": "Session terminée",
     "lock": "Verrouiller",
     "unlock": "Déverrouiller",
-    "unlockTitle": "Déverrouiller Nautilus",
+    "unlockTitle": "Déverrouiller @:{'brand.walletName'}",
     "unlockDesc": "Saisissez votre mot de passe principal pour déverrouiller vos portefeuilles.",
     "unlockFailed": "Échec du déverrouillage de la session",
     "minPasswordLength": "Le mot de passe doit contenir au moins {min} caractères",
@@ -265,7 +265,7 @@
     },
     "alerts": {
       "demurrage": "Vous pourriez bientôt encourir des frais de dépréciation",
-      "demurrageDesc": "Les UTxO contenant des jetons doivent avoir suffisamment d'ERG pour couvrir les frais de dépréciation, sinon vous risquez de les perdre. Consolidez vos actifs pour éviter cela.",
+      "demurrageDesc": "Les UTxO contenant des jetons doivent avoir suffisamment d'@:{'brand.coinTicker'} pour couvrir les frais de dépréciation, sinon vous risquez de les perdre. Consolidez vos actifs pour éviter cela.",
       "fragmentation": "Votre portefeuille semble fragmenté",
       "fragmentationDesc": "Envisagez d'optimiser votre portefeuille pour améliorer les performances et l'efficacité.",
       "backup": "Votre portefeuille n'est pas sauvegardé",
@@ -273,9 +273,9 @@
       "backupNow": "Sauvegarder maintenant"
     },
     "index": {
-      "title": "Bienvenue dans le portefeuille Nautilus",
+      "title": "Bienvenue dans le @:{'brand.walletName'}",
       "subtitle": "Créez un nouveau portefeuille ou utilisez-en un que vous possédez déjà.",
-      "kyaAgreement": "En continuant, vous acceptez les {termsOfUse} de Nautilus.",
+      "kyaAgreement": "En continuant, vous acceptez les {termsOfUse} de @:{'brand.walletName'}.",
       "create": "Créer un nouveau portefeuille",
       "createDesc": "Repartez de zéro avec un nouveau portefeuille",
       "connect": "Connecter un portefeuille Ledger",
@@ -316,8 +316,8 @@
       "success": "Portefeuille connecté",
       "popupViewMode": "popup",
       "sidePanelViewMode": "panneau latéral",
-      "successDesc": "Votre appareil Ledger a été connecté avec succès. Vous pouvez maintenant ouvrir le portefeuille Nautilus dans le {viewMode} du navigateur.",
-      "openInViewMode": "Ouvrir Nautilus dans le {viewMode}"
+      "successDesc": "Votre appareil Ledger a été connecté avec succès. Vous pouvez maintenant ouvrir le @:{'brand.walletName'} dans le {viewMode} du navigateur.",
+      "openInViewMode": "Ouvrir @:{'brand.walletName'} dans le {viewMode}"
     },
     "backup": {
       "title": "Sauvegarde de la phrase de récupération",
@@ -342,7 +342,7 @@
       "language": "Langue",
       "currency": "Devise",
       "colorMode": "Thème de couleur",
-      "colorModeDesc": "Choisissez l'apparence de Nautilus ou suivez le réglage du système.",
+      "colorModeDesc": "Choisissez l'apparence de @:{'brand.walletName'} ou suivez le réglage du système.",
       "colorModeAuto": "Système",
       "colorModeLight": "Clair",
       "colorModeDark": "Sombre",
@@ -354,7 +354,7 @@
       "nsfwTokensBlacklist": "Jetons NSFW",
       "scamTokensBlacklist": "Jetons frauduleux",
       "network": "Réseau",
-      "networkDesc": "Choisissez les serveurs auxquels Nautilus se connecte.",
+      "networkDesc": "Choisissez les serveurs auxquels @:{'brand.walletName'} se connecte.",
       "gqlServer": "Serveur GraphQL",
       "requiredGql": "Saisissez l'URL d'un serveur GraphQL",
       "wrongServerNetwork": "Le serveur doit être sur le même réseau que le portefeuille",
@@ -370,7 +370,7 @@
       "advanced": "Avancé",
       "advancedDesc": "Réglages que la plupart des gens n'ont pas besoin de modifier.",
       "ledger": "Connexion Ledger",
-      "ledgerTransportDesc": "Sélectionnez la façon dont Nautilus se connecte à votre portefeuille matériel Ledger."
+      "ledgerTransportDesc": "Sélectionnez la façon dont @:{'brand.walletName'} se connecte à votre portefeuille matériel Ledger."
     },
     "wallet": {
       "walletNameDesc": "Définissez un nom pour votre portefeuille.",
@@ -443,7 +443,7 @@
   "connector": {
     "notSecure": "Non sécurisé",
     "connect": {
-      "header": "{host} demande à se connecter au portefeuille Nautilus.",
+      "header": "{host} demande à se connecter au @:{'brand.walletName'}.",
       "connect": "Connecter"
     },
     "auth": {
@@ -465,7 +465,7 @@
     }
   },
   "validation": {
-    "invalidAddress": "Saisissez une adresse Ergo valide",
+    "invalidAddress": "Saisissez une adresse @:{'brand.coinName'} valide",
     "invalidRecoveryPhrase": "Saisissez une phrase de récupération valide",
     "invalidPublicKey": "Saisissez une clé publique étendue valide",
     "invalidUrl": "Saisissez une URL valide, comme https://example.com",

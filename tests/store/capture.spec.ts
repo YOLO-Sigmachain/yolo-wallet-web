@@ -236,10 +236,10 @@ for (const scheme of ["dark", "light"] as const) {
 
       const dapp = await context.newPage();
       await dapp.goto(DAPP_ORIGIN);
-      await dapp.waitForFunction(() => window.ergoConnector?.nautilus !== undefined);
+      await dapp.waitForFunction(() => window.ergoConnector?.yolo !== undefined);
 
       const connect = await withConnectorWindow(context, "connect", () =>
-        invoke(dapp, () => window.ergoConnector.nautilus.connect())
+        invoke(dapp, () => window.ergoConnector.yolo.connect())
       );
       await connect.win.setViewportSize({ width: 380, height: 680 });
       await connect.win.getByRole("button", { name: /Alice/ }).click();

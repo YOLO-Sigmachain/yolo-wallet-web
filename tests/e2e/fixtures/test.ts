@@ -59,7 +59,7 @@ export const test = base.extend<Fixtures>({
   dapp: async ({ context }, use) => {
     const page = await context.newPage();
     await page.goto(DAPP_ORIGIN);
-    await page.waitForFunction(() => window.ergoConnector?.nautilus !== undefined);
+    await page.waitForFunction(() => window.ergoConnector?.yolo !== undefined);
     await use(page);
   }
 });

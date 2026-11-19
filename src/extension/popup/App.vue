@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ChevronLeftIcon } from "@lucide/vue";
+import { ChevronLeftIcon, TriangleAlertIcon } from "@lucide/vue";
+import { useI18n } from "vue-i18n";
 import { useAppStore } from "@/stores/appStore";
 import NautilusLogo from "@/components/NautilusLogo.vue";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import Toaster from "@/components/ui/toast/Toaster.vue";
 import { WalletSwitcher } from "@/components/wallet";
@@ -9,6 +11,7 @@ import { isPopup } from "@/common/browser";
 import NavHeader from "./components/NavHeader.vue";
 
 const app = useAppStore();
+const { t } = useI18n();
 </script>
 
 <template>
@@ -37,7 +40,21 @@ const app = useAppStore();
       <NavHeader />
     </div>
 
-    <router-view />
+    <!-- the settings stay reachable so that the server can be changed -->
+    <div
+      v-if="app.wrongNetworkServer && $route.name !== 'wallet-settings'"
+      class="flex grow flex-col justify-center gap-4 p-4"
+    >
+      <Alert variant="destructive">
+        <TriangleAlertIcon />
+        <AlertTitle>{{ t("settings.global.wrongServerNetwork") }}</AlertTitle>
+        <AlertDescription class="break-all">{{ app.wrongNetworkServer }}</AlertDescription>
+      </Alert>
+      <Button @click="$router.push({ name: 'wallet-settings' })">
+        {{ t("header.menu.settings") }}
+      </Button>
+    </div>
+    <router-view v-else />
   </div>
 
   <Toaster />

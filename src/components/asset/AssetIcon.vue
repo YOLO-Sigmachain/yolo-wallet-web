@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, HTMLAttributes } from "vue";
-import ErgoLogo from "@/assets/images/ergo.svg";
+import CoinLogo from "@/assets/images/yolo.svg";
 import EmptyIcon from "@/assets/images/tokens/asset-empty.svg";
 import AudioNftIcon from "@/assets/images/tokens/asset-nft-audio.svg";
 import PictureNftIcon from "@/assets/images/tokens/asset-nft-picture.svg";
@@ -39,7 +39,7 @@ function calculateFillingColor(tokenId: string) {
 }
 
 const genericIcon = computed(() => {
-  if (props.tokenId === ERG_TOKEN_ID) return ErgoLogo;
+  if (props.tokenId === ERG_TOKEN_ID) return CoinLogo;
   if (props.type === AssetSubtype.PictureArtwork) return PictureNftIcon;
   if (props.type === AssetSubtype.AudioArtwork) return AudioNftIcon;
   if (props.type === AssetSubtype.VideoArtwork) return VideoNftIcon;

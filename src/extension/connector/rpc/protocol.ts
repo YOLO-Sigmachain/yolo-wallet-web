@@ -1,6 +1,7 @@
+import { CONNECTOR } from "@/constants/yolo";
 import { APIErrorCode, SignErrorCode, TxSendErrorCode } from "@/types/connector";
 
-export const RPC_NAMESPACE = "0e689455-8013-478d-827e-13e96888576a";
+export const RPC_NAMESPACE = CONNECTOR.rpcNamespace;
 
 export const enum ExternalRequest {
   Connect = "ext:connect",
@@ -40,9 +41,9 @@ export const enum InternalEvent {
   UpdatedBackendUrl = "int:backend-host-updated"
 }
 
-export const enum ExternalEvent {
-  Injected = "ergo-wallet:injected"
-}
+export const ExternalEvent = {
+  Injected: CONNECTOR.injectedEvent
+} as const;
 
 export type SuccessResult<T> = { success: true; data: T };
 export type ErrorResult = {

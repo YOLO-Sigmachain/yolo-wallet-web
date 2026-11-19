@@ -14,13 +14,30 @@ import wasmLoader from "vite-plugin-wasm";
 import webExtension from "vite-plugin-web-extension";
 import svgLoader from "vite-svg-loader";
 import { EXT_ENTRY_ROOT } from "./src/constants/extension.ts";
+import {
+  assertReleaseEndpoints,
+  Endpoints,
+  resolveEndpoints,
+  resolveGenesisHeaderId
+} from "./src/constants/yolo.ts";
 import { buildManifest } from "./src/extension/manifest.ts";
 
 const port = 5173;
+if (![undefined, "mainnet", "testnet"].includes(process.env.NETWORK)) {
+  throw new Error(`NETWORK must be unset, "mainnet" or "testnet", not "${process.env.NETWORK}".`);
+}
+
+const network = (process.env.NETWORK as "mainnet" | "testnet" | undefined) ?? "mainnet";
+const endpoints = resolveEndpoints(network, process.env);
+const genesisHeaderId = resolveGenesisHeaderId(network, process.env);
 const env = {
-  NETWORK: (process.env.NETWORK as "mainnet" | "testnet") ?? "mainnet",
+  NETWORK: network,
   TARGET: (process.env.TARGET as "firefox" | "chrome") ?? "chrome",
-  GIT_COMMIT_HASH: execSync("git rev-parse HEAD").toString().trim()
+  GIT_COMMIT_HASH: execSync("git rev-parse HEAD").toString().trim(),
+  GRAPHQL_URL: endpoints.graphQlUrl,
+  EXPLORER_URL: endpoints.explorerUrl,
+  // empty when unset: the genesis check is then skipped
+  GENESIS_HEADER_ID: genesisHeaderId ?? ""
 };
 
 const INSPECT_BUNDLE = process.env.INSPECT === "true";
@@ -58,7 +75,10 @@ export default defineConfig(({ mode }) => ({
   },
   define: defEnv(env),
   plugins: [
+    releaseEndpointsGuard(env.NETWORK, endpoints, genesisHeaderId),
     ...(mode === "development" ? plugins : []),
+    // unit tests render some components
+    ...(mode === "test" ? [vue()] : []),
     webExtension({
       manifest: () => buildManifest(env.NETWORK, env.TARGET, mode),
       skipManifestValidation: true, // skip for now
@@ -103,6 +123,21 @@ export default defineConfig(({ mode }) => ({
     setupFiles: ["tests/unit/setup.ts"]
   }
 }));
+
+/** Stops a build that would ship placeholder or malformed defaults. */
+function releaseEndpointsGuard(
+  network: "mainnet" | "testnet",
+  endpoints: Endpoints,
+  genesisHeaderId: string | undefined
+): PluginOption {
+  return {
+    name: "release-endpoints-guard",
+    apply: "build",
+    config() {
+      assertReleaseEndpoints(network, endpoints, genesisHeaderId);
+    }
+  };
+}
 
 function objectLogger(obj: Record<string, string>): PluginOption {
   const li = (k: string, v: string) => `\x1b[32m➜\x1b[0m ${k} \x1b[36m${v}\x1b[0m`;

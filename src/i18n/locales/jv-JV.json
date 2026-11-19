@@ -29,7 +29,7 @@
     "healthy": "Waras",
     "unhealthy": "Mboten sehat",
     "authenticate": "Otentikasi",
-    "buyErg": "Tumbas ERG",
+    "buyErg": "Tumbas @:{'brand.coinTicker'}",
     "showMore": "Tampilake luwih akeh",
     "showLess": "Tampilake luwih sithik",
     "backup": "Serep",
@@ -222,7 +222,7 @@
     "sessionLocked": "Sesi wis rampung",
     "lock": "Kunci",
     "unlock": "Bukak kunci",
-    "unlockTitle": "Bukak kunci Nautilus",
+    "unlockTitle": "Bukak kunci @:{'brand.walletName'}",
     "unlockDesc": "Lebokna sandi utama panjenengan kanggo mbukak kunci dompet panjenengan.",
     "unlockFailed": "Gagal mbukak kunci sesi",
     "minPasswordLength": "Sandi kedah paling mboten {min} karakter",
@@ -265,7 +265,7 @@
     },
     "alerts": {
       "demurrage": "Panjenengan saged enggal kena biaya demurrage",
-      "demurrageDesc": "UTxO ingkang nyepeng token kedah gadhah ERG ingkang cekap kangge nutupi biaya demurrage, utawi panjenengan resiko ical. Konsolidasi aset panjenengan kangge ngindhari punika.",
+      "demurrageDesc": "UTxO ingkang nyepeng token kedah gadhah @:{'brand.coinTicker'} ingkang cekap kangge nutupi biaya demurrage, utawi panjenengan resiko ical. Konsolidasi aset panjenengan kangge ngindhari punika.",
       "fragmentation": "Dompet panjenengan katingal pecah-pecah",
       "fragmentationDesc": "Coba optimalaken dompet panjenengan kangge kinerja lan efisiensi ingkang langkung sae.",
       "backup": "Dompet sampeyan durung digawe serep",
@@ -273,9 +273,9 @@
       "backupNow": "Gawe serep saiki"
     },
     "index": {
-      "title": "Sugeng rawuh ing Nautilus Wallet",
+      "title": "Sugeng rawuh ing @:{'brand.walletName'}",
       "subtitle": "Damel dompet enggal utawi ngginakaken dompet ingkang sampun panjenengan gadhahi.",
-      "kyaAgreement": "Kanthi nerusaken, panjenengan sarujuk kaliyan {termsOfUse} Nautilus.",
+      "kyaAgreement": "Kanthi nerusaken, panjenengan sarujuk kaliyan {termsOfUse} @:{'brand.walletName'}.",
       "create": "Nggawe dompet enggal",
       "createDesc": "Miwiti saking wiwitan kanthi dompet enggal",
       "connect": "Sambungaken dompet Ledger",
@@ -316,8 +316,8 @@
       "success": "Dompet sampun kasambung",
       "popupViewMode": "popup",
       "sidePanelViewMode": "panel sisih",
-      "successDesc": "Piranti Ledger panjenengan sampun kasil kasambung. Panjenengan saged mbukak Nautilus Wallet ing {viewMode} peramban.",
-      "openInViewMode": "Buka Nautilus ing {viewMode}"
+      "successDesc": "Piranti Ledger panjenengan sampun kasil kasambung. Panjenengan saged mbukak @:{'brand.walletName'} ing {viewMode} peramban.",
+      "openInViewMode": "Buka @:{'brand.walletName'} ing {viewMode}"
     },
     "backup": {
       "title": "Serep frasa pemulihan",
@@ -342,7 +342,7 @@
       "language": "Basa",
       "currency": "Mata uang",
       "colorMode": "Warna Tema",
-      "colorModeDesc": "Pilih tampilan Nautilus, utawa tindakake setelan sistem sampeyan.",
+      "colorModeDesc": "Pilih tampilan @:{'brand.walletName'}, utawa tindakake setelan sistem sampeyan.",
       "colorModeAuto": "Sistem",
       "colorModeLight": "Padhang",
       "colorModeDark": "Peteng",
@@ -354,7 +354,7 @@
       "nsfwTokensBlacklist": "Token NSFW",
       "scamTokensBlacklist": "Token penipuan",
       "network": "Jaringan",
-      "networkDesc": "Pilih server sing disambungake karo Nautilus.",
+      "networkDesc": "Pilih server sing disambungake karo @:{'brand.walletName'}.",
       "gqlServer": "Server GraphQL",
       "requiredGql": "Mangga lebetaken URL server GraphQL",
       "wrongServerNetwork": "Server kedah wonten ing jaringan ingkang sami kaliyan dompet",
@@ -370,7 +370,7 @@
       "advanced": "Lanjutan",
       "advancedDesc": "Setelan sing ora perlu diowahi dening akeh wong.",
       "ledger": "Sambungan Ledger",
-      "ledgerTransportDesc": "Pilih carane Nautilus nyambung menyang dompet perangkat keras Ledger sampeyan."
+      "ledgerTransportDesc": "Pilih carane @:{'brand.walletName'} nyambung menyang dompet perangkat keras Ledger sampeyan."
     },
     "wallet": {
       "walletNameDesc": "Setel jeneng kangge dompet panjenengan.",
@@ -443,7 +443,7 @@
   "connector": {
     "notSecure": "Mboten aman",
     "connect": {
-      "header": "{host} nyuwun kangge nyambung kaliyan Nautilus.",
+      "header": "{host} nyuwun kangge nyambung kaliyan @:{'brand.walletName'}.",
       "connect": "Sambungaken"
     },
     "auth": {
@@ -465,7 +465,7 @@
     }
   },
   "validation": {
-    "invalidAddress": "Mangga lebetaken alamat Ergo ingkang valid",
+    "invalidAddress": "Mangga lebetaken alamat @:{'brand.coinName'} ingkang valid",
     "invalidRecoveryPhrase": "Mangga lebetaken frasa pemulihan ingkang valid",
     "invalidPublicKey": "Mangga lebetaken kunci publik ingkang dipunwiyaraken ingkang valid",
     "invalidUrl": "Mangga lebetaken URL ingkang valid, kados https://example.com",

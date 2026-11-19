@@ -23,6 +23,7 @@ import { isErg } from "@/common/utils";
 import { useProgrammaticDialog } from "@/composables";
 import { useCollectChildValidations } from "@/composables/useValidationScope";
 import { ERG_DECIMALS, ERG_TOKEN_ID, SAFE_MIN_FEE_VALUE } from "@/constants/ergo";
+import { FEATURE_TOKEN_BLACKLIST } from "@/constants/yolo";
 import { FeeSettings } from "@/types/internal";
 import { createBurnTransaction } from "../transactionFactory";
 
@@ -72,6 +73,7 @@ const BLACKLIST_ICONS = { scam: ShieldAlertIcon, nsfw: EyeOffIcon };
 // held and not yet selected tokens flagged by each blacklist, including the ones
 // hidden from the wallet. Lists without such tokens are kept to be shown as disabled.
 const blacklisted = computed(() => {
+  if (!FEATURE_TOKEN_BLACKLIST) return [];
   const selectedIds = new Set(selected.value.map((item) => item.asset.tokenId));
   const held = wallet.unfilteredBalance.filter(
     (asset) => !isErg(asset.tokenId) && asset.balance.gt(0) && !selectedIds.has(asset.tokenId)
@@ -163,7 +165,7 @@ function reset() {
       <FormField :validation="r$.selected">
         <AssetSelect ref="asset-selector" :assets="unselected" @select="add">
           <template #commands>
-            <CommandSeparator v-if="unselected.length" class="my-1" />
+            <CommandSeparator v-if="unselected.length && blacklisted.length" class="my-1" />
             <CommandItem
               v-for="entry in blacklisted"
               :key="entry.list"

@@ -165,10 +165,10 @@ test.describe("dApp context API", () => {
   test("is scoped to the connected origin", async ({ context }) => {
     const other = await context.newPage();
     await other.goto("https://dapp.test/other");
-    await other.waitForFunction(() => window.ergoConnector?.nautilus !== undefined);
+    await other.waitForFunction(() => window.ergoConnector?.yolo !== undefined);
 
     // same origin: authorized
-    expect(await other.evaluate(() => window.ergoConnector.nautilus.isAuthorized())).toBe(true);
+    expect(await other.evaluate(() => window.ergoConnector.yolo.isAuthorized())).toBe(true);
 
     // different origin: not authorized
     await context.route("https://evil.test/**", (route) =>
@@ -176,8 +176,8 @@ test.describe("dApp context API", () => {
     );
     const evil = await context.newPage();
     await evil.goto("https://evil.test/");
-    await evil.waitForFunction(() => window.ergoConnector?.nautilus !== undefined);
-    expect(await evil.evaluate(() => window.ergoConnector.nautilus.isAuthorized())).toBe(false);
+    await evil.waitForFunction(() => window.ergoConnector?.yolo !== undefined);
+    expect(await evil.evaluate(() => window.ergoConnector.yolo.isAuthorized())).toBe(false);
   });
 });
 

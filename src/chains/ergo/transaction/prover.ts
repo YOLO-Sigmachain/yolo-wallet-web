@@ -22,8 +22,9 @@ import {
 } from "ergo-lib-wasm-browser";
 import { BoxCandidate, ErgoLedgerApp, Network, Token, UnsignedBox } from "ledger-ergo-js";
 import { DERIVATION_PATH, MAINNET } from "@/constants/ergo";
+import { FEATURE_LEDGER } from "@/constants/yolo";
 import { walletsDbService } from "@/database/walletsDbService";
-import { addressFromErgoTree } from "../addresses";
+import { addressFromErgoTree, validateAddress } from "../addresses";
 import HdKey, { IndexedAddress } from "../hdKey";
 import { createTransport, TransportType } from "@/common/ledger";
 
@@ -51,6 +52,26 @@ export interface ProverState {
 export type PartialSignState = Partial<ProverState>;
 
 export type StateCallback = (newState: PartialSignState) => void;
+
+/** Context extension key of the storage-rent spending path. */
+export const STORAGE_RENT_EXTENSION_KEY = 127;
+
+/**
+ * Refuses transactions that spend a box through the storage-rent path. The signing context is
+ * built with ergo-lib's default parameters, whose storage fee factor and period are Ergo's, not
+ * YOLO's, so such a transaction would be signed against the wrong rules.
+ */
+export function assertNoStorageRentSpend(unsignedTx: EIP12UnsignedTransaction): void {
+  for (const input of unsignedTx.inputs) {
+    const keys = Object.keys(input.extension ?? {});
+    if (keys.some((key) => Number(key) === STORAGE_RENT_EXTENSION_KEY)) {
+      throw Error(
+        `Input ${input.boxId} uses context extension key ${STORAGE_RENT_EXTENSION_KEY}, the ` +
+          "storage-rent path, which this wallet can't sign."
+      );
+    }
+  }
+}
 
 export class Prover {
   #from!: IndexedAddress[];
@@ -101,14 +122,17 @@ export class Prover {
   }
 
   signMessage(message: Uint8Array) {
-    const address = MAINNET
-      ? Address.from_mainnet_str(this.#from[0].script)
-      : Address.from_testnet_str(this.#from[0].script);
+    // ergo-lib's network-specific parsers only know Ergo's prefixes (from_testnet_str even
+    // accepts other ones), so the prefix is checked here and the address parsed without one.
+    const script = this.#from[0].script;
+    if (!validateAddress(script)) throw Error(`Address ${script} is not valid for this network.`);
+    const address = Address.from_base58(script);
 
     return this.#buildWallet().sign_message_using_p2pk(address, message);
   }
 
   async signTransaction(unsignedTx: EIP12UnsignedTransaction): Promise<SignedTransaction> {
+    assertNoStorageRentSpend(unsignedTx);
     const { tx, inputs, dataInputs } = this.#parseUnsignedTx(unsignedTx);
     const signed = await this.#signTx(tx, inputs, dataInputs);
     return signed.to_js_eip12();
@@ -118,11 +142,13 @@ export class Prover {
     unsignedTx: EIP12UnsignedTransaction,
     inputsToSign: number[]
   ): Promise<SignedInput[]> {
+    assertNoStorageRentSpend(unsignedTx);
     const { tx, inputs, dataInputs } = this.#parseUnsignedTx(unsignedTx);
     return this.#signInputs(tx, inputs, dataInputs, inputsToSign);
   }
 
   genCommitments(unsignedTx: EIP12UnsignedTransaction) {
+    assertNoStorageRentSpend(unsignedTx);
     const context = this.#buildContext();
     const { tx, inputs, dataInputs } = this.#parseUnsignedTx(unsignedTx);
     return this.#buildWallet().generate_commitments(context, tx, inputs, dataInputs).to_json();
@@ -142,6 +168,8 @@ export class Prover {
       const signContext = this.#buildContext();
       return wallet.sign_transaction(signContext, unsigned, unspentBoxes, dataInputs);
     }
+
+    if (!FEATURE_LEDGER) throw Error("Ledger devices are not supported on this network.");
 
     try {
       this.#reportState({ busy: true }); // Prevents the UI to keep sending requests to the device
@@ -211,6 +239,7 @@ export class Prover {
     if (isEmpty(this.#headers)) throw Error("Headers are not set.");
 
     const preHeader = PreHeader.from_block_header(this.#headers.get(0));
+    // default parameters are Ergo's; storage-rent spends are refused by assertNoStorageRentSpend
     return new ErgoStateContext(preHeader, this.#headers, Parameters.default_parameters());
   }
 
