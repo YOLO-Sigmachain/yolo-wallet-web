@@ -19,7 +19,7 @@ const dataUri = (file: string, mime: string) =>
 const raw = (name: string) => dataUri(path.join(RAW_DIR, `${name}.png`), "image/png");
 const font = (weight: string) =>
   dataUri(path.join(ROOT, `src/assets/fonts/OpenSans-${weight}.woff2`), "font/woff2");
-const LOGO = dataUri(path.join(ROOT, "public/icons/app/logo.svg"), "image/svg+xml");
+const LOGO = dataUri(path.join(ROOT, "public/icons/app/logo.png"), "image/png");
 
 const CSS = `
 @font-face { font-family: "Open Sans"; font-weight: 400; src: url(${font("Regular")}); }

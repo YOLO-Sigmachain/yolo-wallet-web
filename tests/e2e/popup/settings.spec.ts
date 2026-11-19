@@ -728,7 +728,7 @@ test.describe("settings", () => {
       await drawer.getByRole("button", { name: "Remove" }).last().click();
 
       await expect(page).toHaveURL(/#\/add$/);
-      await expect(page.getByText("Welcome to YOLO Wallet")).toBeVisible();
+      await expect(page.getByText("Welcome to Yolo Web Wallet")).toBeVisible();
     });
 
     test("removes a wallet and switches to the remaining one", async ({ popup }) => {

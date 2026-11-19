@@ -8,8 +8,8 @@
 
 export type BuildNetwork = "mainnet" | "testnet";
 
-/** Placeholder product name; the public name of the wallet is not final. */
-export const WALLET_NAME = "YOLO Wallet";
+/** Product name, decided 18 Nov 2026. */
+export const WALLET_NAME = "Yolo Web Wallet";
 export const WALLET_SHORT_NAME = "YOLO";
 export const UPSTREAM_NAME = "Nautilus Wallet";
 export const UPSTREAM_URL = "https://github.com/nautls/nautilus-wallet";
@@ -142,7 +142,7 @@ export const CONNECTOR = {
   key: "yolo",
   injectedEvent: "yolo-wallet:injected",
   rpcNamespace: "25dd8400-04cf-4f21-b0d6-9884637b3612",
-  consolePrefix: "[YOLO Wallet]"
+  consolePrefix: "[Yolo Web Wallet]"
 } as const;
 
 export const FIREFOX_EXTENSION_ID = "{06ae297d-a417-4a70-9378-69cd5245d0f9}";

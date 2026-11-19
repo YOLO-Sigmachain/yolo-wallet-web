@@ -22,7 +22,7 @@ test.describe("dApp connection", () => {
     );
 
     await expectRequestFrom(win, DAPP_HOST);
-    await expect(win.getByText("requests to connect with YOLO Wallet.")).toBeVisible();
+    await expect(win.getByText("requests to connect with Yolo Web Wallet.")).toBeVisible();
 
     const connect = win.getByRole("button", { name: "Connect", exact: true });
     await expect(connect).toBeDisabled();
