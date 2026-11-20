@@ -1,8 +1,10 @@
 import { ErgoAddress } from "@fleet-sdk/core";
 import type { Page } from "@playwright/test";
+import { COIN_NAME, COIN_TICKER, FEATURE_BABEL_FEES } from "../../../src/constants/yolo";
 import { addBabelBox, expect, fundWallet, test } from "../fixtures/test";
 import {
   addressOf,
+  ERGO_RECIPIENT_ADDRESS,
   RECIPIENT_ADDRESS,
   TEST_TOKEN,
   WALLET_A,
@@ -13,6 +15,7 @@ import type { MockChain } from "../mocks/chain";
 import type { Popup } from "../pages/popup";
 
 const RECIPIENT_TREE = ErgoAddress.decode(RECIPIENT_ADDRESS).ergoTree;
+const INVALID_ADDRESS_ERROR = `Enter a valid ${COIN_NAME} address`;
 
 function recipientBox(page: Page, index: number) {
   return page.locator(`[data-recipient="${index}"]`);
@@ -110,15 +113,26 @@ test.describe("send", () => {
 
     await fillSendForm(popup, "9notAnAddress", "1");
     await send.click();
-    await expect(page.getByText("Enter a valid Ergo address")).toBeVisible();
+    await expect(page.getByText(INVALID_ADDRESS_ERROR)).toBeVisible();
 
     await fillSendForm(popup, RECIPIENT_ADDRESS, "1000");
     await send.click();
     await expect(page.getByText(/Amount must be .* or less/)).toBeVisible();
     await expect(page.getByText("Enter a recipient address")).toHaveCount(0);
-    await expect(page.getByText("Enter a valid Ergo address")).toHaveCount(0);
+    await expect(page.getByText(INVALID_ADDRESS_ERROR)).toHaveCount(0);
     await expect(reviewDrawer(page)).toHaveCount(0);
 
+    expect(chain.submitted).toHaveLength(0);
+  });
+
+  test("rejects an Ergo mainnet address", async ({ popup, chain }) => {
+    const page = popup.page;
+    // the same key as RECIPIENT_ADDRESS: only the network prefix differs
+    await fillSendForm(popup, ERGO_RECIPIENT_ADDRESS, "1");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+
+    await expect(page.getByText(INVALID_ADDRESS_ERROR)).toBeVisible();
+    await expect(reviewDrawer(page)).toHaveCount(0);
     expect(chain.submitted).toHaveLength(0);
   });
 
@@ -306,93 +320,97 @@ async function fundTokenOnlyWallet(chain: MockChain) {
 }
 
 async function payFeeInTestToken(page: Page) {
-  // the fee asset selector comes after the ERG amount input
-  await page.getByRole("button", { name: "ERG", exact: true }).last().click();
+  // the fee asset selector comes after the coin amount input
+  await page.getByRole("button", { name: COIN_TICKER, exact: true }).last().click();
   await page.getByRole("option", { name: /TestToken/ }).click();
 }
 
-test("a token fee covers the recipient boxes even when the wallet has ERG", async ({
-  chain,
-  popup
-}) => {
-  await fundWallet(chain, WALLET_A);
-  addBabelBox(chain, TEST_TOKEN.tokenId, 1000n);
-  await popup.importWallet(WALLET_A);
-  await popup.navigate("send");
+test.describe("babel fees", () => {
+  test.skip(!FEATURE_BABEL_FEES, "FEATURE_BABEL_FEES is off in src/constants/yolo.ts");
 
-  const page = popup.page;
-  const adjustFee = page.getByRole("button", { name: /^Adjust fee/ });
-  await fillSendForm(popup, RECIPIENT_ADDRESS);
-  await payFeeInTestToken(page);
-  // the miner fee plus a 79 bytes box at 396 nanoERGs per byte: 1,100,000 + 79 * 396
-  await expect(adjustFee).toHaveText(/11\.32$/);
+  test("a token fee covers the recipient boxes even when the wallet has ERG", async ({
+    chain,
+    popup
+  }) => {
+    await fundWallet(chain, WALLET_A);
+    addBabelBox(chain, TEST_TOKEN.tokenId, 1000n);
+    await popup.importWallet(WALLET_A);
+    await popup.navigate("send");
 
-  await page.locator("#add-recipient").click();
-  await page.locator("#recipient-1").fill(await addressOf(WALLET_B, 0));
-  // and a second one
-  await expect(adjustFee).toHaveText(/11\.63$/);
-});
+    const page = popup.page;
+    const adjustFee = page.getByRole("button", { name: /^Adjust fee/ });
+    await fillSendForm(popup, RECIPIENT_ADDRESS);
+    await payFeeInTestToken(page);
+    // the miner fee plus a 79 bytes box at 396 nanoERGs per byte: 1,100,000 + 79 * 396
+    await expect(adjustFee).toHaveText(/11\.32$/);
 
-test("a token fee follows the chain's minimum value per byte", async ({ chain, popup }) => {
-  chain.minValuePerByte = 400;
-  await fundWallet(chain, WALLET_A);
-  addBabelBox(chain, TEST_TOKEN.tokenId, 1000n);
-  await popup.importWallet(WALLET_A);
-  await popup.navigate("send");
+    await page.locator("#add-recipient").click();
+    await page.locator("#recipient-1").fill(await addressOf(WALLET_B, 0));
+    // and a second one
+    await expect(adjustFee).toHaveText(/11\.63$/);
+  });
 
-  const page = popup.page;
-  await fillSendForm(popup, RECIPIENT_ADDRESS);
-  await payFeeInTestToken(page);
-  // the miner fee plus a 79 bytes box at 440 nanoERGs per byte: 1,100,000 + 79 * 440
-  await expect(page.getByRole("button", { name: /^Adjust fee/ })).toHaveText(/11\.35$/);
-});
+  test("a token fee follows the chain's minimum value per byte", async ({ chain, popup }) => {
+    chain.minValuePerByte = 400;
+    await fundWallet(chain, WALLET_A);
+    addBabelBox(chain, TEST_TOKEN.tokenId, 1000n);
+    await popup.importWallet(WALLET_A);
+    await popup.navigate("send");
 
-test("a token fee funds the recipient boxes of a wallet without spare ERG", async ({
-  chain,
-  popup
-}) => {
-  await fundTokenOnlyWallet(chain);
-  await popup.importWallet(WALLET_A);
-  await popup.navigate("send");
+    const page = popup.page;
+    await fillSendForm(popup, RECIPIENT_ADDRESS);
+    await payFeeInTestToken(page);
+    // the miner fee plus a 79 bytes box at 440 nanoERGs per byte: 1,100,000 + 79 * 440
+    await expect(page.getByRole("button", { name: /^Adjust fee/ })).toHaveText(/11\.35$/);
+  });
 
-  const page = popup.page;
-  const secondRecipient = await addressOf(WALLET_B, 0);
-  const adjustFee = page.getByRole("button", { name: /^Adjust fee/ });
+  test("a token fee funds the recipient boxes of a wallet without spare ERG", async ({
+    chain,
+    popup
+  }) => {
+    await fundTokenOnlyWallet(chain);
+    await popup.importWallet(WALLET_A);
+    await popup.navigate("send");
 
-  await fillSendForm(popup, RECIPIENT_ADDRESS);
-  await payFeeInTestToken(page);
-  await addToken(page, 0);
-  await recipientBox(page, 0).getByPlaceholder("0").last().fill("10");
+    const page = popup.page;
+    const secondRecipient = await addressOf(WALLET_B, 0);
+    const adjustFee = page.getByRole("button", { name: /^Adjust fee/ });
 
-  await page.locator("#add-recipient").click();
-  await page.locator("#recipient-1").fill(secondRecipient);
-  await addToken(page, 1);
-  await recipientBox(page, 1).getByPlaceholder("0").last().fill("20");
-  // the miner fee plus two 113 bytes boxes holding a token: 1,100,000 + 2 * 113 * 396
-  await expect(adjustFee).toHaveText(/11\.9$/);
+    await fillSendForm(popup, RECIPIENT_ADDRESS);
+    await payFeeInTestToken(page);
+    await addToken(page, 0);
+    await recipientBox(page, 0).getByPlaceholder("0").last().fill("10");
 
-  await page.getByRole("button", { name: "Send", exact: true }).click();
-  await signInDrawer(popup, WALLET_A.password);
-  await expect(popup.toast("Transaction sent")).toBeVisible();
+    await page.locator("#add-recipient").click();
+    await page.locator("#recipient-1").fill(secondRecipient);
+    await addToken(page, 1);
+    await recipientBox(page, 1).getByPlaceholder("0").last().fill("20");
+    // the miner fee plus two 113 bytes boxes holding a token: 1,100,000 + 2 * 113 * 396
+    await expect(adjustFee).toHaveText(/11\.9$/);
 
-  const [tx] = chain.submitted;
-  const first = tx.outputs.find((o) => o.ergoTree === RECIPIENT_TREE);
-  expect(first?.value.toString()).toBe("44748");
-  expect(first?.assets).toEqual([{ tokenId: TEST_TOKEN.tokenId, amount: "1000" }]);
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await signInDrawer(popup, WALLET_A.password);
+    await expect(popup.toast("Transaction sent")).toBeVisible();
 
-  const secondTree = ErgoAddress.decode(secondRecipient).ergoTree;
-  const second = tx.outputs.find((o) => o.ergoTree === secondTree);
-  expect(second?.value.toString()).toBe("44748");
-  expect(second?.assets).toEqual([{ tokenId: TEST_TOKEN.tokenId, amount: "2000" }]);
+    const [tx] = chain.submitted;
+    const first = tx.outputs.find((o) => o.ergoTree === RECIPIENT_TREE);
+    expect(first?.value.toString()).toBe("44748");
+    expect(first?.assets).toEqual([{ tokenId: TEST_TOKEN.tokenId, amount: "1000" }]);
 
-  // the ERG of the spent token box
-  const changeTree = ErgoAddress.decode(await addressOf(WALLET_A, 0)).ergoTree;
-  const change = tx.outputs.find((o) => o.ergoTree === changeTree);
-  expect(change?.value.toString()).toBe("1000000");
+    const secondTree = ErgoAddress.decode(secondRecipient).ergoTree;
+    const second = tx.outputs.find((o) => o.ergoTree === secondTree);
+    expect(second?.value.toString()).toBe("44748");
+    expect(second?.assets).toEqual([{ tokenId: TEST_TOKEN.tokenId, amount: "2000" }]);
 
-  // the swapped 1,190,000 nanoERGs minus what the recipient boxes took
-  const minerFee = tx.outputs.find((o) => o.assets.length === 0);
-  expect(minerFee?.value.toString()).toBe("1100504");
+    // the ERG of the spent token box
+    const changeTree = ErgoAddress.decode(await addressOf(WALLET_A, 0)).ergoTree;
+    const change = tx.outputs.find((o) => o.ergoTree === changeTree);
+    expect(change?.value.toString()).toBe("1000000");
+
+    // the swapped 1,190,000 nanoERGs minus what the recipient boxes took
+    const minerFee = tx.outputs.find((o) => o.assets.length === 0);
+    expect(minerFee?.value.toString()).toBe("1100504");
+  });
 });
 
 test("read-only wallets can't send", async ({ chain, popup }) => {

@@ -14,6 +14,8 @@ const EXTENSION_PATH = path.resolve(import.meta.dirname, "../../../dist");
 
 type Fixtures = {
   serviceOptions: ServiceOptions;
+  /** URLs of requests to services whose feature flag is off; see `installServiceMocks`. */
+  flagOffRequests: string[];
   chain: MockChain;
   context: BrowserContext;
   extensionId: string;
@@ -24,11 +26,15 @@ type Fixtures = {
 export const test = base.extend<Fixtures>({
   serviceOptions: [{}, { option: true }],
 
+  flagOffRequests: async ({}, use) => {
+    await use([]);
+  },
+
   chain: async ({}, use) => {
     await use(new MockChain());
   },
 
-  context: async ({ chain, serviceOptions }, use) => {
+  context: async ({ chain, serviceOptions, flagOffRequests }, use) => {
     const context = await chromium.launchPersistentContext("", {
       channel: "chromium",
       locale: "en-US",
@@ -37,7 +43,7 @@ export const test = base.extend<Fixtures>({
       args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`]
     });
 
-    await installServiceMocks(context, serviceOptions);
+    await installServiceMocks(context, serviceOptions, flagOffRequests);
     await chain.install(context);
 
     await use(context);

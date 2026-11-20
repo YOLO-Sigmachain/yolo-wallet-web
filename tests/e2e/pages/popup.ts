@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { COIN_TICKER, FEATURE_PRICES } from "../../../src/constants/yolo";
 import type { TestWallet } from "../fixtures/wallets";
 import { toast } from "./common";
 
@@ -188,6 +189,17 @@ export class Popup {
       await expect(this.page.getByRole("option")).toHaveCount(0);
       await expect(input).toHaveValue(words[i]);
     }
+  }
+
+  /**
+   * Heading with the wallet's total balance on the assets screen: its `fiat` value when prices
+   * are on, or else the amount of `coins`.
+   */
+  totalBalance({ coins, fiat }: { coins: string; fiat: RegExp }): Locator {
+    return this.page.getByRole(
+      "heading",
+      FEATURE_PRICES ? { name: fiat } : { name: `${coins} ${COIN_TICKER}`, exact: true }
+    );
   }
 
   /** Password input of the transaction signing form, labelled after the password it wants. */

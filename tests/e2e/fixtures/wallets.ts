@@ -1,4 +1,5 @@
 import { ErgoHDKey } from "@fleet-sdk/wallet";
+import { ADDRESS_NETWORK, onTestChain } from "./network";
 
 export type TestWallet = {
   name: string;
@@ -20,7 +21,11 @@ export const WALLET_B: TestWallet = {
   password: "battery staple horse"
 };
 
-export const RECIPIENT_ADDRESS = "9hoMQn9KqARhFHkgn3ua1rzDfrXDFife5iBFFa3pzYwgKVhvXBT";
+/** An Ergo mainnet P2PK address, which the wallet must refuse. */
+export const ERGO_RECIPIENT_ADDRESS = "9hoMQn9KqARhFHkgn3ua1rzDfrXDFife5iBFFa3pzYwgKVhvXBT";
+
+/** The same key as {@link ERGO_RECIPIENT_ADDRESS}, written for the chain under test. */
+export const RECIPIENT_ADDRESS = onTestChain(ERGO_RECIPIENT_ADDRESS);
 
 /** EIP-4 fungible token held by funded test wallets. */
 export const TEST_TOKEN = {
@@ -52,9 +57,12 @@ async function changeKey(wallet: TestWallet): Promise<ErgoHDKey> {
   return key;
 }
 
-/** Derives the P2PK address at `m/44'/429'/0'/0/{index}`. */
+/**
+ * Derives the P2PK address at `m/44'/429'/0'/0/{index}`, written the way the wallet writes it
+ * (`HdKey.deriveAddress` in `src/chains/ergo/hdKey.ts`).
+ */
 export async function addressOf(wallet: TestWallet, index = 0): Promise<string> {
-  return (await changeKey(wallet)).deriveChild(index).address.encode();
+  return (await changeKey(wallet)).deriveChild(index).address.encode(ADDRESS_NETWORK);
 }
 
 /** Base58 extended public key of the wallet's change derivation path. */

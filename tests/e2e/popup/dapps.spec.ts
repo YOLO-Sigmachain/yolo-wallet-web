@@ -2,6 +2,12 @@ import { SIGMA_USD_PARAMETERS } from "@fleet-sdk/ageusd-plugin";
 import { utf8 } from "@fleet-sdk/crypto";
 import { ErgoAddress } from "@fleet-sdk/core";
 import { SByte, SColl } from "@fleet-sdk/serializer";
+import {
+  COIN_TICKER,
+  FEATURE_BABEL_FEES,
+  FEATURE_SIGMA_USD,
+  FEATURE_TOKEN_BLACKLIST
+} from "../../../src/constants/yolo";
 import { addBabelBox, addSigmaUsdBoxes, expect, fundWallet, test } from "../fixtures/test";
 import { addressOf, TEST_NFT, TEST_TOKEN, WALLET_A } from "../fixtures/wallets";
 
@@ -13,9 +19,12 @@ test.describe("dApps", () => {
   });
 
   test("lists the built-in dApps", async ({ popup }) => {
-    await expect(popup.page.getByRole("button", { name: "SigmaUSD Protocol" })).toBeVisible();
     await expect(popup.page.getByRole("button", { name: "Wallet Optimizer" })).toBeVisible();
     await expect(popup.page.getByRole("button", { name: "Native Tokens" })).toBeVisible();
+    // listed only when its feature is on
+    await expect(popup.page.getByRole("button", { name: "SigmaUSD Protocol" })).toHaveCount(
+      FEATURE_SIGMA_USD ? 1 : 0
+    );
   });
 
   test.describe("native tokens", () => {
@@ -124,7 +133,7 @@ test.describe("dApps", () => {
     test("burns part of a token balance", async ({ popup, chain }) => {
       const page = popup.page;
       await page.getByRole("combobox").filter({ hasText: "Add asset" }).click();
-      await expect(page.getByRole("option", { name: /ERG/ })).toHaveCount(0);
+      await expect(page.getByRole("option", { name: new RegExp(COIN_TICKER) })).toHaveCount(0);
       await page.getByRole("option", { name: /TestToken/ }).click();
       await page.getByPlaceholder("0").fill("12.34");
       await page.getByRole("button", { name: "Burn", exact: true }).click();
@@ -170,6 +179,10 @@ test.describe("dApps", () => {
     });
 
     test("disables blacklist actions when no flagged token is held", async ({ popup }) => {
+      test.skip(
+        !FEATURE_TOKEN_BLACKLIST,
+        "FEATURE_TOKEN_BLACKLIST is off in src/constants/yolo.ts"
+      );
       const page = popup.page;
       await page.getByRole("combobox").filter({ hasText: "Add asset" }).click();
       await expect(page.getByRole("option", { name: /TestToken/ })).toBeVisible();
@@ -179,7 +192,21 @@ test.describe("dApps", () => {
       await expect(page.getByText("You don't hold any blacklisted scam tokens.")).toBeVisible();
     });
 
+    test("offers no blacklist actions with the blacklists off", async ({ popup }) => {
+      test.skip(FEATURE_TOKEN_BLACKLIST, "FEATURE_TOKEN_BLACKLIST is on in src/constants/yolo.ts");
+      const page = popup.page;
+      await page.getByRole("combobox").filter({ hasText: "Add asset" }).click();
+      await expect(page.getByRole("option", { name: /TestToken/ })).toBeVisible();
+      for (const name of [/Add all scam tokens/, /Add all NSFW tokens/]) {
+        await expect(page.getByRole("option", { name })).toHaveCount(0);
+      }
+    });
+
     test.describe("with blacklisted tokens", () => {
+      test.skip(
+        !FEATURE_TOKEN_BLACKLIST,
+        "FEATURE_TOKEN_BLACKLIST is off in src/constants/yolo.ts"
+      );
       test.use({
         serviceOptions: { blacklist: { nsfw: [TEST_NFT.tokenId], scam: [TEST_TOKEN.tokenId] } }
       });
@@ -255,6 +282,7 @@ test.describe("dApps", () => {
   });
 
   test.describe("SigmaUSD", () => {
+    test.skip(!FEATURE_SIGMA_USD, "FEATURE_SIGMA_USD is off in src/constants/yolo.ts");
     test.beforeEach(({ chain }) => {
       addSigmaUsdBoxes(chain);
     });
@@ -319,7 +347,7 @@ test.describe("dApps", () => {
       const [ergAmount, rsvAmount] = await page.getByPlaceholder("0").all();
 
       await ergAmount.fill("999999999");
-      await expect(error).toHaveText(/Amount must be .* ERG or less$/);
+      await expect(error).toHaveText(new RegExp(`Amount must be .* ${COIN_TICKER} or less$`));
       await expect(ergAmount).toHaveAttribute("aria-invalid", "true");
       await expect(ergAmount).toHaveAttribute("aria-describedby", "sigmausd-error");
       await expect(rsvAmount).not.toHaveAttribute("aria-invalid");
@@ -352,6 +380,7 @@ test.describe("dApps", () => {
 });
 
 test("a token fee pays for the minting box", async ({ chain, popup }) => {
+  test.skip(!FEATURE_BABEL_FEES, "FEATURE_BABEL_FEES is off in src/constants/yolo.ts");
   chain.addToken(TEST_TOKEN);
   // only the ERG locked in the token box, which the change box takes back
   chain.fund(await addressOf(WALLET_A, 0), {
@@ -368,8 +397,8 @@ test("a token fee pays for the minting box", async ({ chain, popup }) => {
   await page.getByLabel("Name").fill("Test Token");
   await page.getByLabel("Emission amount").fill("1");
 
-  // the fee asset selector is in the footer, after the page's own ERG button
-  await page.getByRole("button", { name: "ERG", exact: true }).last().click();
+  // the fee asset selector is in the footer, after the page's own coin button
+  await page.getByRole("button", { name: COIN_TICKER, exact: true }).last().click();
   await page.getByRole("option", { name: /TestToken/ }).click();
   // the miner fee plus the minting box: 1,100,000 + 1,000,000 nanoERGs
   await expect(page.getByRole("button", { name: /^Adjust fee/ })).toHaveText(/21$/);

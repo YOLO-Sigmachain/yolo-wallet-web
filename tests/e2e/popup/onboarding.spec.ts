@@ -1,3 +1,4 @@
+import { FEATURE_LEDGER, INFO_LINKS, WALLET_NAME } from "../../../src/constants/yolo";
 import { expect, fundWallet, test } from "../fixtures/test";
 import { addressOf, WALLET_A, WALLET_B, xpubOf } from "../fixtures/wallets";
 
@@ -6,11 +7,16 @@ test.describe("onboarding", () => {
     await popup.goto();
 
     await expect(popup.page).toHaveURL(/#\/add$/);
-    await expect(popup.page.getByText("Welcome to Yolo Web Wallet")).toBeVisible();
+    await expect(popup.page.getByText(`Welcome to ${WALLET_NAME}`)).toBeVisible();
     await expect(popup.page.getByRole("button", { name: /Create a new wallet/ })).toBeVisible();
-    await expect(popup.page.getByRole("button", { name: /Connect a Ledger wallet/ })).toBeVisible();
+    // Ledger and the terms of use are offered only when the fork turns them on
+    await expect(popup.page.getByRole("button", { name: /Connect a Ledger wallet/ })).toHaveCount(
+      FEATURE_LEDGER ? 1 : 0
+    );
     await expect(popup.page.getByRole("button", { name: /Import a wallet/ })).toBeVisible();
-    await expect(popup.page.getByRole("link", { name: "Terms of Use" })).toBeVisible();
+    await expect(popup.page.getByRole("link", { name: "Terms of Use" })).toHaveCount(
+      INFO_LINKS.termsOfUse ? 1 : 0
+    );
     // no cancel button when there's no wallet to go back to
     await expect(popup.page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
   });
@@ -338,6 +344,7 @@ test.describe("onboarding", () => {
   });
 
   test("opens the Ledger connection flow in a new tab", async ({ popup, context }) => {
+    test.skip(!FEATURE_LEDGER, "FEATURE_LEDGER is off in src/constants/yolo.ts");
     await popup.goto("/add");
 
     const [tab] = await Promise.all([

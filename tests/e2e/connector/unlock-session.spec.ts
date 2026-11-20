@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { WALLET_NAME } from "../../../src/constants/yolo";
 import { expect, fundWallet, test } from "../fixtures/test";
 import { buildTransaction } from "../fixtures/transactions";
 import { WALLET_A, WALLET_B } from "../fixtures/wallets";
@@ -199,7 +200,7 @@ test.describe("unlock session", () => {
     await popup.walletSwitcher.click();
     await expect(button).toHaveAccessibleName("Unlock");
     await button.click();
-    const drawer = page.getByRole("dialog", { name: "Unlock Nautilus" });
+    const drawer = page.getByRole("dialog", { name: `Unlock ${WALLET_NAME}` });
     const required = drawer.getByText("Enter your master password", { exact: true });
     await expect(drawer.locator("#unlock-password")).toBeFocused();
     await expect(required).toHaveCount(0);

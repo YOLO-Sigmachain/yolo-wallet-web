@@ -162,18 +162,6 @@ test.describe("dApp connection", () => {
     expect(await dapp.evaluate(() => window.ergoConnector.yolo.isAuthorized())).toBe(false);
   });
 
-  test("supports the deprecated read access request", async ({ context, dapp }) => {
-    const { win, result } = await withConnectorWindow(context, "connect", () =>
-      invoke(dapp, () => window.ergo_request_read_access!())
-    );
-
-    await win.getByRole("button", { name: /Alice/ }).click();
-    await clickToClose(win.getByRole("button", { name: "Connect", exact: true }));
-
-    expect(await result).toEqual({ ok: true, value: true });
-    expect(await dapp.evaluate(() => window.ergo_check_read_access!())).toBe(true);
-  });
-
   test("reconnects without prompting once authorized", async ({ context, dapp }) => {
     await connectDapp(context, dapp, "Alice");
 

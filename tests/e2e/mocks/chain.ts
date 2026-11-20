@@ -3,19 +3,33 @@ import { readFileSync } from "node:fs";
 import type { SignedTransaction } from "@fleet-sdk/common";
 import { ErgoAddress, ErgoBox } from "@fleet-sdk/core";
 import type { BrowserContext, Route } from "@playwright/test";
+import { onTestChain } from "../fixtures/network";
+
+/** Other servers tests switch the settings to. Made-up hosts, like the default one. */
+export const SECOND_GRAPHQL_URL = "https://gql-2.yolo-e2e-mock-not-a-real-host.org/";
+export const THIRD_GRAPHQL_URL = "https://gql-3.yolo-e2e-mock-not-a-real-host.org/";
 
 /**
  * GraphQL endpoints the wallet may talk to, both from extension pages and from the
- * background service worker. All of them are served by the same in-memory chain.
+ * background service worker. All of them are served by the same in-memory chain. Ergo's
+ * public servers are not among them: a request to one would be aborted by the service mocks.
  */
 export const GRAPHQL_URLS = [
-  "https://explore.sigmaspace.io/api/graphql",
-  "https://gql.ergoplatform.com/",
-  "https://graphql.erg.zelcore.io/"
+  // the server the end-to-end build is pointed at (`pnpm test:e2e` sets YOLO_GRAPHQL_URL); a made-up
+  // host, so a request that slipped past the mock would reach nothing
+  "https://gql.yolo-e2e-mock-not-a-real-host.org/",
+  SECOND_GRAPHQL_URL,
+  THIRD_GRAPHQL_URL
 ];
 
+/**
+ * Id of the mocked chain's block at height 1. The wallet refuses a server whose block 1 has
+ * another id, so the end-to-end build is made with YOLO_GENESIS_HEADER_ID set to this value.
+ */
+export const E2E_GENESIS_HEADER_ID = "ab".repeat(32);
+
 /** Address used as the counterparty of funding transactions. */
-export const EXTERNAL_ADDRESS = "9iPgSVU3yrRnTxtJC6hYA7bS5mMqZtjeJHrT3fNdLV7JZVpY5By";
+export const EXTERNAL_ADDRESS = onTestChain("9iPgSVU3yrRnTxtJC6hYA7bS5mMqZtjeJHrT3fNdLV7JZVpY5By");
 
 type Asset = { tokenId: string; amount: string };
 type Registers = Record<string, string>;
@@ -81,6 +95,8 @@ const treeOf = (address: string) => ErgoAddress.decode(address).ergoTree;
 export class MockChain {
   height = HEADERS[0].height;
   network = "mainnet";
+  /** Id of the block at height 1, which the wallet checks to tell a YOLO server from any other. */
+  genesisHeaderId = E2E_GENESIS_HEADER_ID;
   version = "0.5.1";
   minValuePerByte = 360;
 
@@ -192,7 +208,11 @@ export class MockChain {
   #resolve(name: string, query: string, vars: Record<string, unknown>): unknown {
     switch (name) {
       case "info":
-        return { info: { version: this.version }, state: { network: this.network } };
+        return {
+          info: { version: this.version },
+          state: { network: this.network },
+          blockHeaders: [{ headerId: this.genesisHeaderId, mainChain: true }]
+        };
       case "currentHeight":
         return { blockHeaders: [{ height: this.height }] };
       case "chainParams":

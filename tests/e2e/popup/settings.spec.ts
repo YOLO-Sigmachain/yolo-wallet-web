@@ -1,7 +1,17 @@
 import type { Locator, Page, Route } from "@playwright/test";
+import {
+  FEATURE_NFT_SANDBOX,
+  FEATURE_PRICES,
+  FEATURE_TOKEN_BLACKLIST
+} from "../../../src/constants/yolo";
 import { expect, fundWallet, test } from "../fixtures/test";
 import { addressOf, RECIPIENT_ADDRESS, WALLET_A, WALLET_B, xpubOf } from "../fixtures/wallets";
-import { GRAPHQL_URLS } from "../mocks/chain";
+import {
+  E2E_GENESIS_HEADER_ID,
+  GRAPHQL_URLS,
+  SECOND_GRAPHQL_URL,
+  THIRD_GRAPHQL_URL
+} from "../mocks/chain";
 import { DAPP_HOST } from "../mocks/services";
 import { connectDapp } from "../pages/connector";
 
@@ -78,12 +88,17 @@ test.describe("settings", () => {
       await popup.goto("/settings");
       const page = popup.page;
       await page.locator("#dev-mode").click();
-      await page.getByRole("button", { name: "usd" }).click();
-      await page.getByRole("option", { name: "eur" }).click();
+      // the conversion currency only exists with prices on
+      if (FEATURE_PRICES) {
+        await page.getByRole("button", { name: "usd" }).click();
+        await page.getByRole("option", { name: "eur" }).click();
+      } else {
+        await expect(page.getByRole("button", { name: "usd" })).toHaveCount(0);
+      }
 
       await page.reload();
       await expect(page.locator("#dev-mode")).toBeChecked();
-      await expect(page.getByRole("button", { name: "eur" })).toBeVisible();
+      if (FEATURE_PRICES) await expect(page.getByRole("button", { name: "eur" })).toBeVisible();
       // the last opened wallet is kept too, instead of falling back to the first one
       await expect(popup.walletSwitcher).toContainText(WALLET_B.name);
     });
@@ -91,6 +106,13 @@ test.describe("settings", () => {
     test("changes the conversion currency", async ({ popup }) => {
       await popup.goto("/settings");
       const page = popup.page;
+
+      // without prices there is no conversion currency to change
+      if (!FEATURE_PRICES) {
+        await expect(page.locator("#dev-mode")).toBeVisible();
+        await expect(page.getByRole("button", { name: "usd" })).toHaveCount(0);
+        return;
+      }
 
       await page.getByRole("button", { name: "usd" }).click();
       await page.getByRole("option", { name: "eur" }).click();
@@ -151,26 +173,50 @@ test.describe("settings", () => {
       await input.fill("");
       await expect(page.getByText("Enter a GraphQL server URL")).toBeVisible();
 
-      chain.network = "testnet";
-      await input.fill("https://gql.ergoplatform.com/");
+      // a server of another chain: its block at height 1 is not this chain's genesis block
+      chain.genesisHeaderId = "cd".repeat(32);
+      await input.fill(SECOND_GRAPHQL_URL);
       await expect(
         page.getByText("Server must be on the same network as the wallet")
       ).toBeVisible();
 
-      chain.network = "mainnet";
+      chain.genesisHeaderId = E2E_GENESIS_HEADER_ID;
       chain.version = "0.3.9";
-      await input.fill("https://graphql.erg.zelcore.io/");
+      await input.fill(THIRD_GRAPHQL_URL);
       await expect(page.getByText("Server must run version 0.4.4 or later")).toBeVisible();
 
       chain.version = "0.5.1";
-      await input.fill("https://gql.ergoplatform.com/");
+      await input.fill(SECOND_GRAPHQL_URL);
       await expect(page.getByText("Server must be on the same network as the wallet")).toHaveCount(
         0
       );
       await expect(page.getByText(/Server must run version/)).toHaveCount(0);
 
       await page.reload();
-      await expect(input).toHaveValue("https://gql.ergoplatform.com/");
+      await expect(input).toHaveValue(SECOND_GRAPHQL_URL);
+    });
+
+    test("blocks the wallet while its server is on another chain", async ({ popup, chain }) => {
+      const page = popup.page;
+      const balance = popup.totalBalance({ coins: "12.5", fiat: /\$\s?25\.00/ });
+      const alert = page
+        .getByRole("alert")
+        .filter({ hasText: "Server must be on the same network as the wallet" });
+      await expect(balance).toBeVisible();
+
+      // the server now answers with another chain's block at height 1
+      chain.genesisHeaderId = "cd".repeat(32);
+      await page.reload();
+      await expect(alert).toContainText(GRAPHQL_URLS[0]);
+      await expect(balance).toHaveCount(0);
+
+      await popup.navigate("send");
+      await expect(alert).toBeVisible();
+      await expect(page.locator("#recipient-0")).toHaveCount(0);
+
+      // only the settings stay open, so that the server can be changed
+      await page.getByRole("button", { name: "Settings" }).click();
+      await expect(page.locator("#gql-server")).toHaveValue(GRAPHQL_URLS[0]);
     });
 
     test("validates the explorer and IPFS gateway URLs", async ({ popup }) => {
@@ -180,8 +226,13 @@ test.describe("settings", () => {
       await page.locator("#explorer-url").fill("");
       await expect(page.getByText("Enter an explorer URL")).toBeVisible();
 
-      await page.locator("#ipfs-gateway").fill("");
-      await expect(page.getByText("Enter an IPFS gateway URL")).toBeVisible();
+      // the IPFS gateway is only set, and used, for NFT artwork
+      if (FEATURE_NFT_SANDBOX) {
+        await page.locator("#ipfs-gateway").fill("");
+        await expect(page.getByText("Enter an IPFS gateway URL")).toBeVisible();
+      } else {
+        await expect(page.locator("#ipfs-gateway")).toHaveCount(0);
+      }
 
       await page.locator("#explorer-url").fill("not a url");
       await expect(page.getByText("Enter a valid URL, like https://example.com")).toBeVisible();
@@ -199,7 +250,13 @@ test.describe("settings", () => {
       await popup.goto("/settings");
       const page = popup.page;
 
+      // the token blacklists only exist with their feature on
       for (const id of ["#nsfw-blacklist", "#scam-blacklist"]) {
+        if (!FEATURE_TOKEN_BLACKLIST) {
+          await expect(page.locator(id)).toHaveCount(0);
+          continue;
+        }
+
         await expect(page.locator(id)).toBeChecked();
         await page.locator(id).click();
         await expect(page.locator(id)).not.toBeChecked();
@@ -210,8 +267,10 @@ test.describe("settings", () => {
       await expect(page.locator("[id='0-conf']")).toBeChecked();
 
       await page.reload();
-      await expect(page.locator("#nsfw-blacklist")).not.toBeChecked();
-      await expect(page.locator("#scam-blacklist")).not.toBeChecked();
+      if (FEATURE_TOKEN_BLACKLIST) {
+        await expect(page.locator("#nsfw-blacklist")).not.toBeChecked();
+        await expect(page.locator("#scam-blacklist")).not.toBeChecked();
+      }
       await expect(page.locator("[id='0-conf']")).toBeChecked();
     });
   });
@@ -611,20 +670,20 @@ test.describe("settings", () => {
         await clearDbTable(page, "assets");
         await page.reload();
         await expect(tokens).toHaveCount(1);
-        await expect(page.getByRole("heading", { name: /^\$\s?0(\.0+)?$/ })).toBeVisible();
+        await expect(popup.totalBalance({ coins: "0", fiat: /^\$\s?0(\.0+)?$/ })).toBeVisible();
 
         await popup.menu("Settings");
         await resyncWallet(page);
         await expect(popup.toast("Wallet re-synced")).toBeVisible();
 
         await popup.navigate("assets");
-        await expect(page.getByRole("heading", { name: /\$\s?25\.00/ })).toBeVisible();
+        await expect(popup.totalBalance({ coins: "12.5", fiat: /\$\s?25\.00/ })).toBeVisible();
         await expect(tokens).toHaveCount(2);
         await expect(tokens.nth(1)).toContainText("TestToken");
 
         // persisted
         await page.reload();
-        await expect(page.getByRole("heading", { name: /\$\s?25\.00/ })).toBeVisible();
+        await expect(popup.totalBalance({ coins: "12.5", fiat: /\$\s?25\.00/ })).toBeVisible();
       });
 
       test("picks up funds received meanwhile", async ({ popup, chain }) => {
@@ -636,9 +695,9 @@ test.describe("settings", () => {
         await resyncWallet(page);
         await expect(popup.toast("Wallet re-synced")).toBeVisible();
 
-        // 13.5 ERG at 2 USD
+        // 13.5 coins, at 2 USD when prices are on
         await popup.navigate("assets");
-        await expect(page.getByRole("heading", { name: /\$\s?27\.00/ })).toBeVisible();
+        await expect(popup.totalBalance({ coins: "13.5", fiat: /\$\s?27\.00/ })).toBeVisible();
 
         // the next unused address is derived
         await popup.navigate("receive");
@@ -712,7 +771,7 @@ test.describe("settings", () => {
         await expect(popup.toast("Wallet re-synced")).toBeVisible();
 
         await popup.navigate("assets");
-        await expect(page.getByRole("heading", { name: /\$\s?25\.00/ })).toBeVisible();
+        await expect(popup.totalBalance({ coins: "12.5", fiat: /\$\s?25\.00/ })).toBeVisible();
       });
     });
 

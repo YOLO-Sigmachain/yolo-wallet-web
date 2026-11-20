@@ -28,18 +28,15 @@ test.describe("content script injection", () => {
     expect(api.ergo).toBe("undefined");
   });
 
-  test("exposes the deprecated read access functions", async ({ dapp }) => {
+  // upstream's deprecated globals aren't keyed by wallet, so Nautilus and this wallet would
+  // compete for them; the fork doesn't define them
+  test("doesn't expose the deprecated read access functions", async ({ dapp }) => {
     expect(
       await dapp.evaluate(() => [
         typeof window.ergo_request_read_access,
         typeof window.ergo_check_read_access
       ])
-    ).toEqual(["function", "function"]);
-
-    expect(await invoke(dapp, () => window.ergo_check_read_access!())).toEqual({
-      ok: true,
-      value: false
-    });
+    ).toEqual(["undefined", "undefined"]);
   });
 
   test("removes the injected script tag after injection", async ({ dapp }) => {

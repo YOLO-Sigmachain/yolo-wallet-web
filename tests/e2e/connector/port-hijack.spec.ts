@@ -1,9 +1,11 @@
+import { CONNECTOR } from "../../../src/constants/yolo";
 import { expect, test } from "../fixtures/test";
 import { DAPP_ORIGIN } from "../mocks/services";
 
 const ATTACKER_ORIGIN = "https://attacker.test";
-// RPC_NAMESPACE from src/extension/connector/rpc/protocol.ts, scoped to the framed dApp
-const SCOPE = `0e689455-8013-478d-827e-13e96888576a/${DAPP_ORIGIN}`;
+// the wallet's RPC namespace (`buildNamespaceFor` in src/extension/connector/rpc/protocol.ts),
+// scoped to the framed dApp; an offer under any other namespace would be ignored anyway
+const SCOPE = `${CONNECTOR.rpcNamespace}/${DAPP_ORIGIN}`;
 
 /**
  * The framed dApp holds back its own port offer, so the attacker's offers are the

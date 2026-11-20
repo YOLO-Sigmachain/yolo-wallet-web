@@ -5,6 +5,13 @@ import type { MockChain } from "../mocks/chain";
 import { addressOf, TEST_NFT, TEST_TOKEN, WALLET_A } from "../fixtures/wallets";
 import { connectDapp, invoke } from "../pages/connector";
 
+/**
+ * `WRONG_SERVER_NETWORK_ERROR` in `src/chains/ergo/services/graphQlService.ts`, copied: that module
+ * imports `webextension-polyfill` and `@/` paths, which don't load outside the extension.
+ */
+const WRONG_SERVER_NETWORK_ERROR =
+  "The GraphQL server is not on this wallet's network. Change it in the settings.";
+
 test.describe("dApp context API", () => {
   test.beforeEach(async ({ chain, popup, context, dapp }) => {
     await fundWallet(chain, WALLET_A);
@@ -98,6 +105,14 @@ test.describe("dApp context API", () => {
     // unreachable target
     const tooMuch = await invoke(dapp, () => window.ergo.get_utxos({ nanoErgs: "99000000000" }));
     expect(tooMuch).toEqual({ ok: true, value: [] });
+  });
+
+  test("get_utxos is refused while the server is on another chain", async ({ dapp, chain }) => {
+    // the server now answers with another chain's block at height 1
+    chain.genesisHeaderId = "cd".repeat(32);
+
+    const result = await invoke(dapp, () => window.ergo.get_utxos());
+    expect(result).toMatchObject({ ok: false, error: { info: WRONG_SERVER_NETWORK_ERROR } });
   });
 
   test("rejects pagination", async ({ dapp }) => {

@@ -5,7 +5,7 @@ popup, the connector windows and the injected dApp API exactly like a user and a
 
 ```sh
 pnpm test:e2e                                    # build + run everything
-pnpm exec playwright test tests/e2e/connector    # run a folder (needs a fresh `pnpm build:mainnet:chrome`)
+pnpm exec playwright test tests/e2e/connector    # run a folder (needs a fresh `pnpm build:e2e`)
 pnpm exec playwright test -g "sends ERG" --debug # step through a single test
 ```
 
@@ -24,8 +24,14 @@ The first run needs a browser: `pnpm exec playwright install chromium`.
   - `headers.json`: 10 mainnet block headers, needed to build the signing context.
   - `sigmausd.json`: mainnet snapshot of the SigmaUSD bank and oracle boxes.
   - `wallets.ts`: deterministic test wallets and address/xpub derivation helpers.
+  - `network.ts`: the address prefix of the build under test (mainnet, 32), read from
+    `src/constants/yolo.ts`. Fixture addresses are written with it, the same way the wallet
+    writes its own, so an Ergo address (`9...`) only appears where a test expects it refused.
   - `test.ts`: the `chain`, `context`, `extensionId`, `popup` and `dapp` fixtures. Every test gets
     a fresh browser profile.
+- **Feature flags**: tests of features turned off in `src/constants/yolo.ts` (`FEATURE_*`,
+  `INFO_LINKS`) are skipped, or check that the feature is absent, based on the same constants.
+  They run again when a flag is turned on.
 - **Fake dApp**: `https://dapp.test` is served by a route, so the content script injects into it
   (plus a same-origin iframe at `/frame`).
 - **Page objects**: `pages/popup.ts` for popup flows, `pages/connector.ts` for dApp calls
