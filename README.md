@@ -1,3 +1,30 @@
+# YOLO web wallet
+
+This is the YOLO SigmaChain fork of [Nautilus Wallet](https://github.com/nautls/nautilus-wallet).
+
+- **Starts from:** upstream commit `85473b3da3cd637c551086c5f45450df29ffc2fe`, 1 commit after tag `v2.0.0-alpha.0`.
+- **What changes:**
+  - Builds the wallet for the YOLO chain: address prefix 32 on mainnet builds and 16 on testnet builds, a check of the server's chain before signing, and YOLO name and icons.
+  - Features that depend on Ergo are switched off: Ledger devices, prices, buying, Sigma USD, Babel fees, the token blacklist and the NFT sandbox.
+  - Tests and test fixtures for the YOLO networks.
+- **Compare with upstream:** Every change is in the commits after the starting commit above. GitHub's compare view against the upstream project shows them.
+- **Licence:** MIT, in the `LICENCE` file, which keeps upstream's copyright line.
+
+### Server trust
+
+The wallet trusts the configured GraphQL server.
+
+- The wallet checks the genesis block id that the server reports. This stops an honest server of another chain. It does not stop a hostile server.
+- YOLO and Ergo share keys. A hostile server could present Ergo boxes as YOLO boxes, and the wallet would sign them.
+- Only use a GraphQL server you trust.
+- The testnet build has no genesis id unless `YOLO_GENESIS_HEADER_ID` is set at build time. Without it, only the network name that the server reports is checked, and an Ergo testnet server can report the same name.
+
+---
+
+## Upstream README
+
+Everything below is the README of Nautilus Wallet, kept as upstream wrote it. It describes the upstream project, not this fork. The store badges, user counts and download links are for upstream Nautilus. This fork is not in any store.
+
 <p align="center">
   <img alt="Nautilus" src="https://user-images.githubusercontent.com/96133754/196057495-45bcca0f-a4de-4905-85ea-fbcdead01b42.svg" width="150">
 </p>
@@ -47,15 +74,6 @@ Nautilus Wallet is a community-driven, open-source browser extension wallet for 
 ## dApp integration
 
 See the [technical documentation](https://docs.nautiluswallet.com/) to learn how to integrate your dApp with Nautilus through the dApp Connector API.
-
-## Server trust
-
-This fork builds the wallet for the YOLO chain. The wallet trusts the configured GraphQL server.
-
-- The wallet checks the genesis block id that the server reports. This stops an honest server of another chain. It does not stop a hostile server.
-- YOLO and Ergo share keys. A hostile server could present Ergo boxes as YOLO boxes, and the wallet would sign them.
-- Only use a GraphQL server you trust.
-- The testnet build has no genesis id unless `YOLO_GENESIS_HEADER_ID` is set at build time. Without it, only the network name that the server reports is checked, and an Ergo testnet server can report the same name.
 
 ## Project setup
 
