@@ -15,7 +15,7 @@ const win = {} as { ergoConnector: Record<string, ConnectorApi>; ergo?: unknown 
 beforeEach(async () => {
   for (const key of Object.keys(win)) delete (win as Record<string, unknown>)[key];
   vi.stubGlobal("window", win);
-  vi.stubGlobal("location", { origin: "https://dapp.io" });
+  vi.stubGlobal("location", { origin: "https://dapp.example" });
   vi.stubGlobal("dispatchEvent", vi.fn());
   sendMessage.mockReset().mockResolvedValue(true);
 

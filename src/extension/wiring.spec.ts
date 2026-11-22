@@ -45,7 +45,7 @@ vi.mock("@/database/walletsDbService", () => ({ walletsDbService: {} }));
 vi.mock("@/database/connectedDAppsDbService", () => ({ connectedDAppsDbService: {} }));
 vi.mock("@/extension/background/ergoHandlers", () => ({}));
 
-const ORIGIN = "https://dapp.io";
+const ORIGIN = "https://dapp.example";
 
 beforeAll(async () => {
   const parent = { appendChild: vi.fn(), removeChild: vi.fn() };

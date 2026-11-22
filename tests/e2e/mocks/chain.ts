@@ -5,9 +5,9 @@ import { ErgoAddress, ErgoBox } from "@fleet-sdk/core";
 import type { BrowserContext, Route } from "@playwright/test";
 import { onTestChain } from "../fixtures/network";
 
-/** Other servers tests switch the settings to. Made-up hosts, like the default one. */
-export const SECOND_GRAPHQL_URL = "https://gql-2.yolo-e2e-mock-not-a-real-host.org/";
-export const THIRD_GRAPHQL_URL = "https://gql-3.yolo-e2e-mock-not-a-real-host.org/";
+/** Other servers tests switch the settings to. Reserved example hosts, like the default one. */
+export const SECOND_GRAPHQL_URL = "https://gql-2.example.org/";
+export const THIRD_GRAPHQL_URL = "https://gql-3.example.org/";
 
 /**
  * GraphQL endpoints the wallet may talk to, both from extension pages and from the
@@ -15,9 +15,10 @@ export const THIRD_GRAPHQL_URL = "https://gql-3.yolo-e2e-mock-not-a-real-host.or
  * public servers are not among them: a request to one would be aborted by the service mocks.
  */
 export const GRAPHQL_URLS = [
-  // the server the end-to-end build is pointed at (`pnpm test:e2e` sets YOLO_GRAPHQL_URL); a made-up
-  // host, so a request that slipped past the mock would reach nothing
-  "https://gql.yolo-e2e-mock-not-a-real-host.org/",
+  // the server the end-to-end build is pointed at (`pnpm test:e2e` sets YOLO_GRAPHQL_URL). A
+  // mainnet build refuses .example and .invalid hosts, so these use example.org, which is reserved
+  // for examples (RFC 2606) and can't belong to anyone else
+  "https://gql.example.org/",
   SECOND_GRAPHQL_URL,
   THIRD_GRAPHQL_URL
 ];

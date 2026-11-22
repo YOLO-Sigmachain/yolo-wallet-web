@@ -134,9 +134,9 @@ describe("server network check", () => {
 
     // an Ergo mainnet server reports "mainnet" too
     stubServer("mainnet", ERGO_GENESIS);
-    expect(await gql.validateServerNetwork("https://gql.ergo.io/")).toBe(false);
+    expect(await gql.validateServerNetwork("https://gql.ergo.invalid/")).toBe(false);
     stubServer("mainnet");
-    expect(await gql.validateServerNetwork("https://gql.ergo.io/")).toBe(false);
+    expect(await gql.validateServerNetwork("https://gql.ergo.invalid/")).toBe(false);
   });
 
   it("accepts a server whose height-1 header id matches", async () => {
@@ -147,14 +147,14 @@ describe("server network check", () => {
     );
 
     const fetch = stubServer("mainnet", YOLO_GENESIS);
-    expect(await gql.validateServerNetwork("https://gql.yolo.io/")).toBe(true);
+    expect(await gql.validateServerNetwork("https://gql.yolo.invalid/")).toBe(true);
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("https://gql.yolo.io/");
+    expect(url).toBe("https://gql.yolo.invalid/");
     expect(JSON.parse(init.body as string).query).toContain("blockHeaders(height: 1) { headerId");
 
     // the network name is secondary once the genesis header matched
     stubServer("yolo", YOLO_GENESIS);
-    expect(await gql.validateServerNetwork("https://gql.yolo.io/")).toBe(true);
+    expect(await gql.validateServerNetwork("https://gql.yolo.invalid/")).toBe(true);
   });
 
   it("uses the main chain header at height 1", async () => {
@@ -176,14 +176,14 @@ describe("server network check", () => {
       )
     );
 
-    expect(await gql.validateServerNetwork("https://gql.yolo.io/")).toBe(true);
+    expect(await gql.validateServerNetwork("https://gql.yolo.invalid/")).toBe(true);
   });
 
   it("rejects every server on a mainnet build that still has the placeholder genesis", async () => {
     const gql = await loadFor<GqlModule>("mainnet", "@/chains/ergo/services/graphQlService");
 
     stubServer("mainnet", ERGO_GENESIS);
-    expect(await gql.validateServerNetwork("https://gql.yolo.io/")).toBe(false);
+    expect(await gql.validateServerNetwork("https://gql.yolo.invalid/")).toBe(false);
   });
 
   it("skips the genesis check on a testnet build without a genesis id", async () => {
@@ -239,15 +239,15 @@ describe("server network check", () => {
       throw new TypeError("network down");
     });
     vi.stubGlobal("fetch", down);
-    await expect(gql.isServerOnNetwork("https://a.yolo.io/")).rejects.toThrow();
+    await expect(gql.isServerOnNetwork("https://a.yolo.invalid/")).rejects.toThrow();
 
     const fetch = stubServer("mainnet", YOLO_GENESIS);
-    await expect(gql.assertServerNetwork("https://a.yolo.io/")).resolves.toBeUndefined();
-    await expect(gql.assertServerNetwork("https://a.yolo.io/")).resolves.toBeUndefined();
+    await expect(gql.assertServerNetwork("https://a.yolo.invalid/")).resolves.toBeUndefined();
+    await expect(gql.assertServerNetwork("https://a.yolo.invalid/")).resolves.toBeUndefined();
     expect(fetch).toHaveBeenCalledOnce();
 
     stubServer("mainnet", ERGO_GENESIS);
-    await expect(gql.assertServerNetwork("https://b.ergo.io/")).rejects.toThrow(
+    await expect(gql.assertServerNetwork("https://b.ergo.invalid/")).rejects.toThrow(
       gql.WRONG_SERVER_NETWORK_ERROR
     );
   });
@@ -270,8 +270,8 @@ describe("stored GraphQL server", () => {
   }
 
   it("reads the server from the serialized settings", async () => {
-    const settings = JSON.stringify({ graphQLServer: "https://gql.yolo.io/" });
-    expect((await loadWithSettings({ settings })).url).toBe("https://gql.yolo.io/");
+    const settings = JSON.stringify({ graphQLServer: "https://gql.yolo.invalid/" });
+    expect((await loadWithSettings({ settings })).url).toBe("https://gql.yolo.invalid/");
   });
 
   it("falls back to the default server", async () => {
@@ -283,9 +283,10 @@ describe("stored GraphQL server", () => {
 });
 
 describe("mainnet build guard", () => {
+  // the guard refuses .example and .invalid hosts, so these use example.com (reserved, RFC 2606)
   const RELEASE = {
-    graphQlUrl: "https://graphql.yolo.network/",
-    explorerUrl: "https://explorer.yolo.network"
+    graphQlUrl: "https://graphql.example.com/",
+    explorerUrl: "https://explorer.example.com"
   };
   const GENESIS = "aa".repeat(32);
 
@@ -338,7 +339,7 @@ describe("mainnet build guard", () => {
   });
 
   it("requires https on mainnet", () => {
-    const endpoints = { ...RELEASE, graphQlUrl: "http://graphql.yolo.network/" };
+    const endpoints = { ...RELEASE, graphQlUrl: "http://graphql.example.com/" };
     expect(() => assertReleaseEndpoints("mainnet", endpoints, GENESIS)).toThrow(/must use https/);
   });
 
