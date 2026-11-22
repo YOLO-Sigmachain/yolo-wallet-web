@@ -8,7 +8,7 @@
 
 export type BuildNetwork = "mainnet" | "testnet";
 
-/** Product name, decided 18 Nov 2026. */
+/** Product name shown in the wallet and the browser extension listing. */
 export const WALLET_NAME = "Yolo Web Wallet";
 export const WALLET_SHORT_NAME = "YOLO";
 export const UPSTREAM_NAME = "Nautilus Wallet";
