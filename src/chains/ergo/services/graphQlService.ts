@@ -171,6 +171,7 @@ const CHAIN_PARAMS_QUERY = `query chainParams { state { params { minValuePerByte
 const OLD_BOXES_CHECK_QUERY = `query oldBoxesCheck($maxHeight: Int, $addresses: [String!]) { boxes( maxHeight: $maxHeight addresses: $addresses heightType: creation spent: false take: 1 ) { creationHeight } }`;
 const TOKEN_METADATA_QUERY = `query Tokens($tokenIds: [String!]) { tokens(tokenIds: $tokenIds) { tokenId type emissionAmount name description decimals boxId box { transactionId additionalRegisters } } }`;
 const MEMPOOL_TXS_QUERY = `query mempoolTxCheck($transactionIds: [String!]) { mempool { transactions(transactionIds: $transactionIds) { transactionId } } }`;
+const UNSPENT_BOX_CHECK_QUERY = `query unspentBoxCheck($boxIds: [String!]) { boxes(spent: false, boxIds: $boxIds) { boxId } mempool { boxes(boxIds: $boxIds) { boxId } } }`;
 
 type AddressInfoResponse = { addresses: Address[] };
 type CurrentHeightResponse = { blockHeaders: { height: number }[] };
@@ -178,6 +179,10 @@ type ChainParamsResponse = { state: { params?: { minValuePerByte?: number } } };
 type OldBoxesCheckResponse = { boxes: { creationHeight: number }[] };
 type TokensResponse = { tokens: Token[] };
 type MempoolTransactionsResponse = { mempool: { transactions: { transactionId: string }[] } };
+type UnspentBoxCheckResponse = {
+  boxes?: { boxId: string }[];
+  mempool?: { boxes?: { boxId: string }[] };
+};
 
 class GraphQLService extends ErgoGraphQLProvider<string> {
   #url: string = DEFAULT_SERVER_URL;
@@ -187,6 +192,7 @@ class GraphQLService extends ErgoGraphQLProvider<string> {
   #checkOldBoxes;
   #getTokenMetadata;
   #checkMempoolTxs;
+  #checkUnspentBox;
 
   constructor() {
     super({
@@ -203,6 +209,7 @@ class GraphQLService extends ErgoGraphQLProvider<string> {
     this.#checkOldBoxes = this.createOperation<OldBoxesCheckResponse>(OLD_BOXES_CHECK_QUERY);
     this.#getTokenMetadata = this.createOperation<TokensResponse>(TOKEN_METADATA_QUERY);
     this.#checkMempoolTxs = this.createOperation<MempoolTransactionsResponse>(MEMPOOL_TXS_QUERY);
+    this.#checkUnspentBox = this.createOperation<UnspentBoxCheckResponse>(UNSPENT_BOX_CHECK_QUERY);
   }
 
   /** The server requests are sent to. */
@@ -344,6 +351,17 @@ class GraphQLService extends ErgoGraphQLProvider<string> {
     }
 
     return set;
+  }
+
+  /**
+   * Whether the server reports the box as unspent on chain or as an output of a waiting
+   * transaction. A box that a waiting transaction spends still counts, so a transaction that
+   * replaces a waiting one can be checked.
+   */
+  async isBoxUnspent(boxId: string): Promise<boolean> {
+    const { data } = await this.#checkUnspentBox({ boxIds: [boxId] });
+    const boxes = [...(data?.boxes ?? []), ...(data?.mempool?.boxes ?? [])];
+    return boxes.some((box) => box.boxId === boxId);
   }
 }
 

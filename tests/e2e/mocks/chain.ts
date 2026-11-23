@@ -229,6 +229,7 @@ export class MockChain {
       case "mempoolTxCheck":
         return { mempool: { transactions: this.#mempoolLookup(vars.transactionIds as string[]) } };
       case "boxes":
+      case "unspentBoxCheck":
         return this.#boxes(query, vars);
       case "confirmedTransactions":
         return { transactions: this.#transactions(this.#confirmed, vars) };

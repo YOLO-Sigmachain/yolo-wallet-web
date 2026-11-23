@@ -10,7 +10,7 @@ import { blake2b256, hex } from "@fleet-sdk/crypto";
 import { serializeBox } from "@fleet-sdk/serializer";
 
 const mocks = vi.hoisted(() => ({
-  getBoxes: vi.fn(),
+  isBoxUnspent: vi.fn(),
   getByIds: vi.fn(),
   signTransaction: vi.fn(),
   signInputs: vi.fn(),
@@ -43,8 +43,10 @@ vi.mock("@/database/addressesDbService", () => ({
   }
 }));
 vi.mock("@/database/utxosDbService", () => ({ utxosDbService: { getByIds: mocks.getByIds } }));
+vi.mock("webextension-polyfill", () => ({ storage: { local: { get: async () => ({}) } } }));
+// the box check runs the real service against the server below, unless a test replaces it
 vi.mock("./services/graphQlService", () => ({
-  graphQLService: { getBoxes: mocks.getBoxes, getHeaders: async () => [] }
+  graphQLService: { isBoxUnspent: mocks.isBoxUnspent, getHeaders: async () => [] }
 }));
 vi.mock("./transaction/prover", () => {
   class Prover {
@@ -116,29 +118,77 @@ function outputOf(transactionId: string, index: number): SignedTransaction["outp
   return { ...box, boxId: hex.encode(blake2b256(serializeBox(box).toBytes())) };
 }
 
-/** A backend that knows only the given unspent boxes. */
+type ChainBox = { boxId: string; spent?: boolean; beingSpent?: boolean };
+type MempoolBox = { boxId: string; beingSpent?: boolean };
+type GqlRequest = { operationName?: string; query: string; variables?: Record<string, unknown> };
+
+let requests: GqlRequest[] = [];
+
+/**
+ * A GraphQL server that answers box queries as ergo-graphql does. The top-level `boxes` list
+ * holds the boxes on chain, filtered by `spent` when the query gives it, and `mempool.boxes`
+ * holds the outputs of waiting transactions. `beingSpent` is reported but filters nothing.
+ */
+function serve(chain: ChainBox[], mempool: MempoolBox[] = []) {
+  requests = [];
+  const fetch = async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(init.body as string) as GqlRequest;
+    requests.push(body);
+
+    const ids = body.variables?.boxIds as string[] | undefined;
+    const byId = (box: { boxId: string }) => !ids || ids.includes(box.boxId);
+    const [onChain, pool = ""] = body.query.split(/mempool\s*\{/);
+    const spentArg = /\bboxes\(([^)]*)\)/.exec(onChain)?.[1].match(/spent:\s*(\$\w+|true|false)/);
+    const spentValue = spentArg?.[1].startsWith("$")
+      ? body.variables?.[spentArg[1].slice(1)]
+      : spentArg && spentArg[1] === "true";
+    const spentFilter = (box: ChainBox) =>
+      typeof spentValue !== "boolean" || !!box.spent === spentValue;
+    const reported = ({ boxId, beingSpent }: MempoolBox) => ({ boxId, beingSpent: !!beingSpent });
+
+    const data: Record<string, unknown> = {};
+    if (/\bboxes\(/.test(onChain)) {
+      data.boxes = chain.filter(byId).filter(spentFilter).map(reported);
+    }
+    if (/\bboxes\(/.test(pool)) data.mempool = { boxes: mempool.filter(byId).map(reported) };
+
+    return Response.json({ data });
+  };
+
+  vi.stubGlobal("fetch", vi.fn(fetch));
+}
+
+/** A backend that knows only the given boxes, unspent on chain. */
 function backendWith(...boxIds: string[]) {
-  mocks.getBoxes.mockImplementation(async ({ where }: { where: { boxId: string } }) =>
-    boxIds.includes(where.boxId) ? [{ boxId: where.boxId }] : []
-  );
+  serve(boxIds.map((boxId) => ({ boxId })));
 }
 
 let signing: typeof import("./signing");
 
 beforeEach(async () => {
-  mocks.getBoxes.mockReset();
   mocks.getByIds.mockReset().mockResolvedValue([]);
   mocks.signTransaction.mockReset().mockImplementation(async () => signed(SIGNED_TX_ID));
   mocks.signInputs.mockReset().mockResolvedValue([]);
   mocks.signMessage.mockReset().mockReturnValue(new Uint8Array([1]));
 
   vi.stubEnv("NETWORK", "mainnet");
+  vi.stubEnv("GRAPHQL_URL", "https://gql.example.org/");
   vi.resetModules();
+
+  const { graphQLService } = await vi.importActual<typeof import("./services/graphQlService")>(
+    "./services/graphQlService"
+  );
+  mocks.isBoxUnspent
+    .mockReset()
+    .mockImplementation((boxId: string) => graphQLService.isBoxUnspent(boxId));
+  serve([]);
+
   signing = await import("./signing");
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe("input check before signing", () => {
@@ -157,10 +207,64 @@ describe("input check before signing", () => {
     await expect(signing.signTransaction({ transaction: tx(input(YOLO_BOX)) })).resolves.toEqual(
       signed(SIGNED_TX_ID)
     );
-    expect(mocks.getBoxes).toHaveBeenCalledExactlyOnceWith({
-      where: { boxId: YOLO_BOX },
-      from: "blockchain+mempool"
-    });
+    expect(mocks.isBoxUnspent).toHaveBeenCalledExactlyOnceWith(YOLO_BOX);
+    expect(requests).toEqual([
+      expect.objectContaining({
+        operationName: "unspentBoxCheck",
+        variables: { boxIds: [YOLO_BOX] }
+      })
+    ]);
+  });
+
+  it("signs a box that is unspent on chain and being spent by a waiting transaction", async () => {
+    // a cancel spends again the inputs of the waiting transaction, which the wallet's store
+    // holds without content
+    mocks.getByIds.mockResolvedValue([{ id: YOLO_BOX, locked: true }]);
+    serve([{ boxId: YOLO_BOX, beingSpent: true }]);
+
+    await expect(signing.signTransaction({ transaction: tx(input(YOLO_BOX)) })).resolves.toEqual(
+      signed(SIGNED_TX_ID)
+    );
+    expect(mocks.isBoxUnspent).toHaveBeenCalledExactlyOnceWith(YOLO_BOX);
+    expect(mocks.signTransaction).toHaveBeenCalledOnce();
+  });
+
+  it("signs a mempool output that another waiting transaction spends", async () => {
+    const pendingOutput = "b4".repeat(32);
+    serve([], [{ boxId: pendingOutput, beingSpent: true }]);
+
+    await expect(
+      signing.signTransaction({ transaction: tx(input(pendingOutput)) })
+    ).resolves.toEqual(signed(SIGNED_TX_ID));
+    expect(mocks.isBoxUnspent).toHaveBeenCalledExactlyOnceWith(pendingOutput);
+    expect(mocks.signTransaction).toHaveBeenCalledOnce();
+  });
+
+  it("refuses a box the backend reports as spent on chain", async () => {
+    serve([{ boxId: YOLO_BOX, spent: true }]);
+
+    await expect(signing.signTransaction({ transaction: tx(input(YOLO_BOX)) })).rejects.toThrow(
+      `Input ${YOLO_BOX} is not an unspent box on this network`
+    );
+    expect(requests).toHaveLength(1);
+    expect(requests[0].query).toMatch(/\{ boxes\(spent: false, boxIds: \$boxIds\)/);
+    expect(mocks.signTransaction).not.toHaveBeenCalled();
+  });
+
+  it("refuses a box when the backend answers with other boxes", async () => {
+    const data = {
+      boxes: [{ boxId: "ff".repeat(32) }],
+      mempool: { boxes: [{ boxId: "ee".repeat(32) }] }
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ data }))
+    );
+
+    await expect(signing.signTransaction({ transaction: tx(input(YOLO_BOX)) })).rejects.toThrow(
+      `Input ${YOLO_BOX} is not an unspent box on this network`
+    );
+    expect(mocks.signTransaction).not.toHaveBeenCalled();
   });
 
   it("signs an input chained from a transaction signed earlier in the session", async () => {
@@ -169,11 +273,11 @@ describe("input check before signing", () => {
     const output = outputOf(txId, 1);
     mocks.signTransaction.mockResolvedValueOnce(signed(txId, outputOf(txId, 0), output));
     await signing.signTransaction({ transaction: tx(input(YOLO_BOX)) });
-    mocks.getBoxes.mockClear();
+    mocks.isBoxUnspent.mockClear();
 
     const chained = input(output.boxId, OWN_TREE, txId);
     await expect(signing.signTransaction({ transaction: tx(chained) })).resolves.toBeDefined();
-    expect(mocks.getBoxes).not.toHaveBeenCalled();
+    expect(mocks.isBoxUnspent).not.toHaveBeenCalled();
   });
 
   it("checks an input that names a signed transaction but isn't one of its outputs", async () => {
@@ -181,17 +285,14 @@ describe("input check before signing", () => {
     const txId = "c1".repeat(32);
     mocks.signTransaction.mockResolvedValueOnce(signed(txId, outputOf(txId, 0)));
     await signing.signTransaction({ transaction: tx(input(YOLO_BOX)) });
-    mocks.getBoxes.mockClear();
+    mocks.isBoxUnspent.mockClear();
     mocks.signTransaction.mockClear();
 
     const unknown = "b2".repeat(32);
     await expect(
       signing.signTransaction({ transaction: tx(input(unknown, OWN_TREE, txId)) })
     ).rejects.toThrow(`Input ${unknown} is not an unspent box on this network`);
-    expect(mocks.getBoxes).toHaveBeenCalledExactlyOnceWith({
-      where: { boxId: unknown },
-      from: "blockchain+mempool"
-    });
+    expect(mocks.isBoxUnspent).toHaveBeenCalledExactlyOnceWith(unknown);
     expect(mocks.signTransaction).not.toHaveBeenCalled();
   });
 
@@ -205,7 +306,7 @@ describe("input check before signing", () => {
   });
 
   it("refuses to sign when the backend can't be reached", async () => {
-    mocks.getBoxes.mockRejectedValue(new TypeError("Failed to fetch"));
+    mocks.isBoxUnspent.mockRejectedValue(new TypeError("Failed to fetch"));
 
     await expect(signing.signTransaction({ transaction: tx(input(YOLO_BOX)) })).rejects.toThrow(
       /can't be reached.*Failed to fetch/
@@ -221,10 +322,10 @@ describe("input check before signing", () => {
     await expect(
       signing.signTransaction({ transaction: tx(input(pending)) })
     ).resolves.toBeDefined();
-    expect(mocks.getBoxes).not.toHaveBeenCalled();
+    expect(mocks.isBoxUnspent).not.toHaveBeenCalled();
   });
 
-  it("doesn't accept a stored box without content, which a pending transaction spent", async () => {
+  it("doesn't accept a stored box without content that the backend doesn't know", async () => {
     mocks.getByIds.mockResolvedValue([{ id: YOLO_BOX, locked: true }]);
     backendWith();
 
@@ -241,7 +342,7 @@ describe("input check before signing", () => {
     await expect(signing.signTransaction({ transaction })).rejects.toThrow(
       `Input ${foreign} is not an unspent box on this network`
     );
-    expect(mocks.getBoxes).toHaveBeenCalledTimes(2);
+    expect(mocks.isBoxUnspent).toHaveBeenCalledTimes(2);
     expect(mocks.signTransaction).not.toHaveBeenCalled();
   });
 
@@ -261,7 +362,7 @@ describe("input check before signing", () => {
     await expect(
       signing.signTransaction({ transaction: tx(...ids.map((id) => input(id))) })
     ).rejects.toThrow("257 inputs to sign, more than the 256 that can be checked");
-    expect(mocks.getBoxes).not.toHaveBeenCalled();
+    expect(mocks.isBoxUnspent).not.toHaveBeenCalled();
     expect(mocks.signTransaction).not.toHaveBeenCalled();
 
     await expect(
@@ -271,7 +372,7 @@ describe("input check before signing", () => {
 
   it("refuses to sign when the backend checks take longer than 30 s", async () => {
     vi.useFakeTimers();
-    mocks.getBoxes.mockReturnValue(new Promise(() => {}));
+    mocks.isBoxUnspent.mockReturnValue(new Promise(() => {}));
 
     let settled = false;
     const signing$ = signing.signTransaction({ transaction: tx(input(YOLO_BOX)) });
@@ -279,7 +380,7 @@ describe("input check before signing", () => {
     const result = expect(signing$).rejects.toThrow("The inputs could not be checked within 30 s");
 
     await vi.advanceTimersByTimeAsync(29_999);
-    expect(mocks.getBoxes).toHaveBeenCalledOnce();
+    expect(mocks.isBoxUnspent).toHaveBeenCalledOnce();
     expect(settled).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     await result;

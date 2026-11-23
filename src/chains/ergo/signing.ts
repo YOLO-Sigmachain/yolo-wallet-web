@@ -74,11 +74,12 @@ function rememberSignedOutputs(signed: SignedTransaction) {
 }
 
 /**
- * Throws unless every box the wallet is about to sign is unspent on this network's backend,
- * is a pending output stored by this wallet, or is an output of a transaction signed earlier
- * in this session. Every input is checked, whatever its script, because a script can carry
- * the user's key in a form the address extraction doesn't recognise. YOLO and Ergo share keys,
- * so without this a page could get a signature that spends the user's coins on Ergo.
+ * Throws unless every box the wallet is about to sign is reported by this network's backend as
+ * unspent on chain or as an output of a waiting transaction (even when a waiting transaction
+ * spends it), is a pending output stored by this wallet, or is an output of a transaction
+ * signed earlier in this session. Every input is checked, whatever its script, because a script
+ * can carry the user's key in a form the address extraction doesn't recognise. YOLO and Ergo
+ * share keys, so without this a page could get a signature that spends the user's coins on Ergo.
  */
 export async function assertInputsOnNetwork(
   transaction: EIP12UnsignedTransaction,
@@ -145,9 +146,8 @@ async function assertUnspentOnBackend(boxIds: string[]): Promise<void> {
   }
 }
 
-async function isUnspentOnBackend(boxId: string): Promise<boolean> {
-  const boxes = await graphQLService.getBoxes({ where: { boxId }, from: "blockchain+mempool" });
-  return boxes.some((box) => box.boxId === boxId);
+function isUnspentOnBackend(boxId: string): Promise<boolean> {
+  return graphQLService.isBoxUnspent(boxId);
 }
 
 /**
