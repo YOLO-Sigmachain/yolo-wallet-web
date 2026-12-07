@@ -6,7 +6,10 @@ const mocks = vi.hoisted(() => ({
   addFromTx: vi.fn()
 }));
 
-vi.mock("webextension-polyfill", () => ({ storage: { local: { get: async () => ({}) } } }));
+// the stored settings never load, so the address the test sets is the one in use
+vi.mock("webextension-polyfill", () => ({
+  storage: { local: { get: () => new Promise(() => {}) } }
+}));
 vi.mock("@/database/utxosDbService", () => ({
   utxosDbService: {
     containsAtLeastOneOf: mocks.containsAtLeastOneOf,
@@ -14,7 +17,9 @@ vi.mock("@/database/utxosDbService", () => ({
   }
 }));
 
+const DEFAULT_URL = "https://default.example.org/";
 const SERVER_URL = "https://gql.example.org/";
+const OTHER_URL = "https://other.example.org/";
 const GENESIS = "11".repeat(32);
 const TX_ID = "c0".repeat(32);
 const WALLET_ID = 1;
@@ -26,21 +31,22 @@ const transaction: SignedTransaction = {
   outputs: []
 };
 
-type GqlRequest = { operationName?: string; query: string };
+type GqlRequest = { operationName?: string; query: string; url?: string };
 let requests: GqlRequest[] = [];
 
 /**
  * A GraphQL server that reports `network` and `genesis` for the network check and accepts
  * every transaction. `undefined` for `genesis` stands for a server that can't be reached.
  */
-function serve(network: string, genesis: string | undefined) {
+function serve(network: string, genesis: string | undefined, onCheck?: () => void) {
   requests = [];
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (_url: string, init: RequestInit) => {
+    vi.fn(async (url: string, init: RequestInit) => {
       const body = JSON.parse(init.body as string) as GqlRequest;
-      requests.push(body);
+      requests.push({ ...body, url: String(url) });
       if (body.operationName === "info") {
+        onCheck?.();
         if (!genesis) throw new TypeError("Failed to fetch");
         return Response.json({
           data: {
@@ -64,7 +70,7 @@ beforeEach(async () => {
   mocks.containsAtLeastOneOf.mockReset().mockResolvedValue(false);
   mocks.addFromTx.mockReset().mockResolvedValue(undefined);
   vi.stubEnv("NETWORK", "mainnet");
-  vi.stubEnv("GRAPHQL_URL", SERVER_URL);
+  vi.stubEnv("GRAPHQL_URL", DEFAULT_URL);
   vi.stubEnv("GENESIS_HEADER_ID", GENESIS);
   vi.resetModules();
 
@@ -86,6 +92,38 @@ describe("server network check before submitting", () => {
     );
     expect(submitted()).toHaveLength(1);
     expect(mocks.addFromTx).toHaveBeenCalledExactlyOnceWith(transaction, WALLET_ID);
+  });
+
+  it("checks and submits to the server that is set", async () => {
+    serve("mainnet", GENESIS);
+
+    await service.graphQLService.submitTransaction(transaction, WALLET_ID);
+    expect(requests.map((r) => `${r.operationName}@${r.url}`)).toEqual([
+      `info@${SERVER_URL}`,
+      `submitTransaction@${SERVER_URL}`
+    ]);
+  });
+
+  it("doesn't submit when the server is changed while it is being checked", async () => {
+    serve("mainnet", GENESIS, () => service.graphQLService.setUrl(OTHER_URL));
+
+    await expect(service.graphQLService.submitTransaction(transaction, WALLET_ID)).rejects.toThrow(
+      service.SERVER_CHANGED_ERROR
+    );
+    expect(requests.map((r) => `${r.operationName}@${r.url}`)).toEqual([`info@${SERVER_URL}`]);
+    expect(submitted()).toEqual([]);
+    expect(mocks.addFromTx).not.toHaveBeenCalled();
+  });
+
+  it("doesn't submit a retried transaction when the server is changed while it is being checked", async () => {
+    mocks.containsAtLeastOneOf.mockResolvedValue(true);
+    serve("mainnet", GENESIS, () => service.graphQLService.setUrl(OTHER_URL));
+
+    await expect(service.graphQLService.submitTransaction(transaction, WALLET_ID)).rejects.toThrow(
+      service.SERVER_CHANGED_ERROR
+    );
+    expect(submitted()).toEqual([]);
+    expect(mocks.addFromTx).not.toHaveBeenCalled();
   });
 
   it("checks the server once per server, not once per transaction", async () => {

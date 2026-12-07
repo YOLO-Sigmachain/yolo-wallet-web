@@ -129,6 +129,9 @@ export function isExpectedServerNetwork(network: unknown, expected = SERVER_NETW
 export const WRONG_SERVER_NETWORK_ERROR =
   "The GraphQL server is not on this wallet's network. Change it in the settings.";
 
+export const SERVER_CHANGED_ERROR =
+  "The GraphQL server was changed while the transaction was being handled, so it was stopped. Try again.";
+
 // definitive results only: a server that can't be reached is checked again next time
 const serverNetworkChecks = new Map<string, Promise<boolean>>();
 
@@ -306,7 +309,8 @@ class GraphQLService extends ErgoGraphQLProvider<string> {
     walletId?: number
   ): Promise<TransactionEvaluationSuccess> {
     // every sender goes through here, so no transaction is posted to a server of another chain
-    await this.assertServerNetwork();
+    const checkedUrl = this.#url;
+    await assertServerNetwork(checkedUrl);
 
     let result!: TransactionEvaluationResult;
     const shouldRetry = await utxosDbService.containsAtLeastOneOf(
@@ -318,6 +322,8 @@ class GraphQLService extends ErgoGraphQLProvider<string> {
       let delay = 500;
       while (attempts > 0) {
         await new Promise((resolve) => setTimeout(resolve, delay));
+        // only posted to the server that was checked
+        if (this.#url !== checkedUrl) throw new Error(SERVER_CHANGED_ERROR);
         result = await super.submitTransaction(signedTransaction);
 
         if (
@@ -334,6 +340,7 @@ class GraphQLService extends ErgoGraphQLProvider<string> {
         delay *= 2;
       }
     } else {
+      if (this.#url !== checkedUrl) throw new Error(SERVER_CHANGED_ERROR);
       result = await super.submitTransaction(signedTransaction);
     }
 

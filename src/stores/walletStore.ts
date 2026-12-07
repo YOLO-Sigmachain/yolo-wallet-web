@@ -352,6 +352,15 @@ export const useWalletStore = defineStore("wallet", () => {
       } else {
         await sync();
       }
+    } catch (e) {
+      // the failed wallet's id is set, so no other wallet's data is left with it
+      if (loadId === loadCount) {
+        privateState.assets = [];
+        privateState.addresses = [];
+        privateState.lastSynced = 0;
+      }
+
+      throw e;
     } finally {
       if (loadId === loadCount) setLoading(false);
     }

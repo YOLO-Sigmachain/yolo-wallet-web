@@ -15,7 +15,7 @@ import { computeOutputBoxIds, utxosDbService } from "@/database/utxosDbService";
 import { IDbAddress } from "@/types/database";
 import { getChangeAddress } from "./addresses";
 import { extractAddressesFromInputs } from "./extraction";
-import { graphQLService } from "./services/graphQlService";
+import { graphQLService, SERVER_CHANGED_ERROR } from "./services/graphQlService";
 import { getPrivateDeriver, Prover, StateCallback } from "./transaction/prover";
 import { useAppStore } from "@/stores/appStore";
 import { hostOf } from "@/common/origin";
@@ -186,6 +186,7 @@ export async function signTransaction({
   inputsToSign
 }: TransactionSigningParams): Promise<SignedTransaction | SignedInput[]> {
   // every transaction signer goes through here, so none signs for a server of another chain
+  const checkedUrl = graphQLService.url;
   await graphQLService.assertServerNetwork();
 
   const walletId = wallet.id;
@@ -221,6 +222,8 @@ export async function signTransaction({
   await assertInputsOnNetwork(transaction, inputsToSign);
 
   const blockHeaders = isLedger ? [] : await graphQLService.getHeaders({ take: 10 });
+  // the inputs and headers came from the server that was checked
+  if (graphQLService.url !== checkedUrl) throw new Error(SERVER_CHANGED_ERROR);
   const changeIndex = ownAddresses.find((a) => a.script === changeAddress)?.index ?? 0;
   const prover = new Prover(deriver)
     .from(addresses)

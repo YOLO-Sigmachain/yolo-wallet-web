@@ -81,11 +81,16 @@ class UTxOsDbService {
               id: boxIds[index],
               confirmed: false,
               locked: false,
+              // only the fields of a box are stored
               content: {
-                ...output,
                 boxId: boxIds[index],
                 transactionId: signedTx.id,
                 index,
+                value: output.value,
+                ergoTree: output.ergoTree,
+                creationHeight: output.creationHeight,
+                assets: output.assets,
+                additionalRegisters: output.additionalRegisters,
                 confirmed: false
               },
               spentTxId: signedTx.id,

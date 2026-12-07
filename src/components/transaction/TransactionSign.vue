@@ -333,7 +333,7 @@ const { r$ } = useRegle(
         class="flex-1"
         variant="outline"
         size="lg"
-        :disabled="loading || signing"
+        :disabled="signing"
         @click="emit('refused')"
         >{{ t("common.cancel") }}</Button
       >

@@ -159,6 +159,26 @@ describe("addFromTx", () => {
     expect(stored.content).toEqual({ ...tx.outputs[1], confirmed: false });
   });
 
+  it("stores only the fields of a box for an output", async () => {
+    const own = candidate(OWN_TREE, "2000000");
+    const id = idOf(own, TX_ID, 0);
+    const extra = { extension: { "0": "0e0101" }, spentTxId: "d0".repeat(32) };
+    const tx = signedTx([{ ...output(own, id, TX_ID, 0), ...extra } as Output]);
+
+    await service.utxosDbService.addFromTx(tx, WALLET_ID);
+
+    const [stored] = await service.utxosDbService.getByIds([id]);
+    expect(stored.content).toEqual({
+      ...own,
+      boxId: id,
+      transactionId: TX_ID,
+      index: 0,
+      confirmed: false
+    });
+    expect(stored.content).not.toHaveProperty("extension");
+    expect(stored.content).not.toHaveProperty("spentTxId");
+  });
+
   it("stores the inputs as spent, without content", async () => {
     await service.utxosDbService.addFromTx(signedTx([]), WALLET_ID);
 

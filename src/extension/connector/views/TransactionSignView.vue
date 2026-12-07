@@ -6,6 +6,7 @@ import { useAppStore } from "@/stores/appStore";
 import { useAssetsStore } from "@/stores/assetsStore";
 import { useWalletStore } from "@/stores/walletStore";
 import { TransactionSign } from "@/components/transaction";
+import { extractErrorMessage } from "@/common/utils";
 import { connectedDAppsDbService } from "@/database/connectedDAppsDbService";
 import RequestHeader from "@/extension/connector/components/RequestHeader.vue";
 import { AsyncRequest } from "@/extension/connector/rpc/asyncRequestQueue";
@@ -62,7 +63,11 @@ watch(
 
 function setWallet(loading: boolean, walletId: number) {
   if (loading || !walletId) return;
-  wallet.load(walletId);
+  // a wallet that fails to load ends the request; a superseded load returns without rejecting
+  wallet.load(walletId).catch((e) => {
+    request.value?.resolve(error(APIErrorCode.InternalError, extractErrorMessage(e)));
+    closeWindow();
+  });
 }
 
 const inputsToSign = computed(() => {

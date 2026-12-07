@@ -184,5 +184,14 @@ describe("document eligibility", () => {
     expect(addEventListener).toHaveBeenCalled();
     expect(allowWindowMessaging).toHaveBeenCalledOnce();
     expect(handlers.has(ExternalRequest.SignTx)).toBe(true);
+
+    // the listener that drops port offers from other windows is registered before the bridge's
+    const capture = addEventListener.mock.calls.findIndex(
+      ([type, , options]) => type === "message" && options?.capture === true
+    );
+    expect(capture).toBeGreaterThanOrEqual(0);
+    expect(addEventListener.mock.invocationCallOrder[capture]).toBeLessThan(
+      allowWindowMessaging.mock.invocationCallOrder[0]
+    );
   });
 });

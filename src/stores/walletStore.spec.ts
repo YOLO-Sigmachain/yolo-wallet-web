@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ERG_TOKEN_ID } from "@/constants/ergo";
 import { IDbAddress, IDbAsset, IDbWallet, NotNullId } from "@/types/database";
 import { AddressState, AddressType } from "@/types/internal";
 import { useWalletStore } from "./walletStore";
@@ -138,6 +139,28 @@ describe("walletStore.load", () => {
     expect(store.addresses.map((a) => a.script)).toEqual(["addr-wallet-2"]);
     expect(store.balance.some((b) => b.tokenId === "token-1")).toBe(false);
     expect(mocks.appStore.settings.lastOpenedWalletId).toBe(2);
+  });
+
+  it("keeps no other wallet's data when the current load fails", async () => {
+    mocks.getAssetsByWalletId.mockImplementation(async (id: number) => [
+      makeAsset(id, `addr-wallet-${id}`, `token-${id}`)
+    ]);
+    mocks.getAddressesByWalletId.mockImplementation(async (id: number) => {
+      if (id === 2) throw new Error("address read failed");
+      return [makeAddress(id, `addr-wallet-${id}`)];
+    });
+
+    const store = useWalletStore();
+    await store.load(1);
+    expect(store.addresses.map((a) => a.script)).toEqual(["addr-wallet-1"]);
+
+    await expect(store.load(2)).rejects.toThrow("address read failed");
+
+    expect(store.loading).toBe(false);
+    expect(store.id).toBe(2);
+    expect(store.addresses).toEqual([]);
+    expect(store.balance.map((b) => b.tokenId)).toEqual([ERG_TOKEN_ID]);
+    expect(store.balance[0].balance.isZero()).toBe(true);
   });
 
   it("loads a single wallet normally", async () => {

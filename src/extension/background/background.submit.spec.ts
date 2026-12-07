@@ -170,7 +170,7 @@ describe("signed transaction validation on submission", () => {
   });
 });
 
-describe("server network check on submission", () => {
+describe("background submission handler's own server network check", () => {
   it("refuses to submit when the server is on another network", async () => {
     const message =
       "The GraphQL server is not on this wallet's network. Change it in the settings.";

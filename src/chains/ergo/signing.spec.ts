@@ -9,7 +9,12 @@ import { ErgoMessage } from "@fleet-sdk/core";
 import { blake2b256, hex } from "@fleet-sdk/crypto";
 import { serializeBox } from "@fleet-sdk/serializer";
 
+const SERVER_URL = "https://gql.example.org/";
+const SERVER_CHANGED =
+  "The GraphQL server was changed while the transaction was being handled, so it was stopped. Try again.";
+
 const mocks = vi.hoisted(() => ({
+  serverUrl: "",
   isBoxUnspent: vi.fn(),
   assertServerNetwork: vi.fn(),
   getPrivateDeriver: vi.fn(),
@@ -52,7 +57,11 @@ vi.mock("@/database/utxosDbService", async (importOriginal) => ({
 vi.mock("webextension-polyfill", () => ({ storage: { local: { get: async () => ({}) } } }));
 // the box check runs the real service against the server below, unless a test replaces it
 vi.mock("./services/graphQlService", () => ({
+  SERVER_CHANGED_ERROR: SERVER_CHANGED,
   graphQLService: {
+    get url() {
+      return mocks.serverUrl;
+    },
     isBoxUnspent: mocks.isBoxUnspent,
     assertServerNetwork: mocks.assertServerNetwork,
     getHeaders: async () => []
@@ -176,6 +185,7 @@ function backendWith(...boxIds: string[]) {
 let signing: typeof import("./signing");
 
 beforeEach(async () => {
+  mocks.serverUrl = SERVER_URL;
   mocks.getByIds.mockReset().mockResolvedValue([]);
   mocks.assertServerNetwork.mockReset().mockResolvedValue(undefined);
   mocks.getPrivateDeriver.mockReset().mockResolvedValue({});
@@ -184,7 +194,7 @@ beforeEach(async () => {
   mocks.signMessage.mockReset().mockReturnValue(new Uint8Array([1]));
 
   vi.stubEnv("NETWORK", "mainnet");
-  vi.stubEnv("GRAPHQL_URL", "https://gql.example.org/");
+  vi.stubEnv("GRAPHQL_URL", SERVER_URL);
   vi.resetModules();
 
   const { graphQLService } = await vi.importActual<typeof import("./services/graphQlService")>(
@@ -450,6 +460,30 @@ describe("server network check before signing", () => {
       signing.signTransaction({ transaction: tx(input(YOLO_BOX)), inputsToSign: [0] })
     ).rejects.toThrow(WRONG_NETWORK);
     expect(mocks.getPrivateDeriver).not.toHaveBeenCalled();
+    expect(mocks.signInputs).not.toHaveBeenCalled();
+  });
+
+  it("refuses to sign when the server is changed while it is being checked", async () => {
+    backendWith(YOLO_BOX);
+    mocks.assertServerNetwork.mockImplementation(async () => {
+      mocks.serverUrl = "https://other.example.org/";
+    });
+
+    await expect(signing.signTransaction({ transaction: tx(input(YOLO_BOX)) })).rejects.toThrow(
+      SERVER_CHANGED
+    );
+    expect(mocks.signTransaction).not.toHaveBeenCalled();
+  });
+
+  it("refuses to sign selected inputs when the server is changed while it is being checked", async () => {
+    backendWith(YOLO_BOX);
+    mocks.assertServerNetwork.mockImplementation(async () => {
+      mocks.serverUrl = "https://other.example.org/";
+    });
+
+    await expect(
+      signing.signTransaction({ transaction: tx(input(YOLO_BOX)), inputsToSign: [0] })
+    ).rejects.toThrow(SERVER_CHANGED);
     expect(mocks.signInputs).not.toHaveBeenCalled();
   });
 
