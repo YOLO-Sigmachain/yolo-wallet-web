@@ -14,11 +14,17 @@ import {
 
 /**
  * Pending outputs used to be stored under the box id carried in the transaction data, not the
- * one computed from it. The `utxos` table only holds the state of transactions waiting to be
- * mined, so it is emptied rather than checked row by row.
+ * one computed from it. Every row of the `utxos` table that has content is removed, without a
+ * check row by row, and so is a row that is neither locked nor has content. The locked rows
+ * without content are kept: they mark the boxes that a transaction waiting to be mined spends,
+ * so those boxes are not offered for another transaction.
  */
-export function clearStoredUtxos(tx: Transaction): Promise<void> {
-  return tx.table<IDbUtxo, string>("utxos").clear();
+export function clearUtxosKeepingLocks(tx: Transaction): Promise<void> {
+  return tx
+    .table<IDbUtxo, string>("utxos")
+    .filter((row) => !row.locked || !!row.content)
+    .delete()
+    .then(() => undefined);
 }
 
 class NautilusDb extends Dexie {
@@ -102,7 +108,7 @@ class NautilusDb extends Dexie {
       await table.bulkAdd(connections.map((c) => ({ ...c, origin: legacyHostToOrigin(c.origin) })));
     });
 
-    this.version(10).upgrade(clearStoredUtxos);
+    this.version(10).upgrade(clearUtxosKeepingLocks);
   }
 }
 

@@ -225,6 +225,47 @@ describe.each(views)("$name", ({ file, load, approve, signer }) => {
     expect(windowClose).toHaveBeenCalledOnce();
   });
 
+  it("approves nothing before the approval delay has passed, and once after it", async () => {
+    mocks.wallet.id = CONNECTED;
+    mocks.activated.value = false;
+
+    const state = await mount();
+    expect(state.walletReady).toBe(true);
+
+    await approve(state);
+    expect(signer).not.toHaveBeenCalled();
+    expect(mocks.request!.resolve).not.toHaveBeenCalled();
+
+    mocks.activated.value = true;
+    await approve(state);
+    expect(signer).toHaveBeenCalledOnce();
+    expect(mocks.request!.resolve).toHaveBeenCalledOnce();
+  });
+
+  it("starts one signing run when asked twice", async () => {
+    mocks.wallet.id = CONNECTED;
+
+    const state = await mount();
+    const first = approve(state);
+    const second = approve(state);
+    await Promise.all([first, second]);
+
+    expect(signer).toHaveBeenCalledOnce();
+    expect(mocks.request!.resolve).toHaveBeenCalledOnce();
+    expect(windowClose).toHaveBeenCalledOnce();
+  });
+
+  it("can be asked again after a signing run has ended", async () => {
+    mocks.wallet.id = CONNECTED;
+    signer.mockRejectedValueOnce(new Error("signing failed"));
+
+    const state = await mount();
+    await approve(state);
+    await approve(state);
+
+    expect(signer).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps its approve button off until the connected wallet is loaded", () => {
     const template = readFileSync(new URL(file, import.meta.url), "utf8");
 

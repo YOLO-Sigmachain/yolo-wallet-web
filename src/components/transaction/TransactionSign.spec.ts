@@ -21,6 +21,8 @@ const mocks = await vi.hoisted(async () => {
       addresses: [{ script: "own-address" }]
     }),
     activated: ref(false),
+    promptName: undefined as (() => string) | undefined,
+    toast: vi.fn(),
     validate: vi.fn(),
     signTransaction: vi.fn(),
     submitTransaction: vi.fn()
@@ -59,7 +61,7 @@ vi.mock("@/components/ui/scroll-area", () => ({ ScrollArea: mocks.stub("ScrollAr
 vi.mock("@/components/ui/separator", () => ({ Separator: mocks.stub("Separator") }));
 vi.mock("@/components/ui/toast", () => ({
   ToastAction: mocks.stub("ToastAction"),
-  useToast: () => ({ toast: vi.fn() })
+  useToast: () => ({ toast: mocks.toast })
 }));
 vi.mock("../ActionFooter.vue", () => ({ default: mocks.stub("ActionFooter") }));
 vi.mock("../LedgerDevice.vue", () => ({ default: mocks.stub("LedgerDevice") }));
@@ -79,13 +81,16 @@ vi.mock("@/chains/ergo/transaction/interpreter", () => ({
 }));
 vi.mock("@/composables/useActivationDelay", () => ({ useActivationDelay: () => mocks.activated }));
 vi.mock("@/composables/usePasswordPrompt", () => ({
-  usePasswordPrompt: () => ({
-    unlocked: false,
-    label: "password",
-    requiredRule: () => () => true,
-    passwordOrSession: (password: string) => password,
-    handleError: async () => false
-  })
+  usePasswordPrompt: (_walletId: () => number, walletName: () => string) => {
+    mocks.promptName = walletName;
+    return {
+      unlocked: false,
+      label: "password",
+      requiredRule: () => () => true,
+      passwordOrSession: (password: string) => password,
+      handleError: async () => false
+    };
+  }
 }));
 vi.mock("@/composables", () => ({ useFormat: () => ({ string: { shorten: (s: string) => s } }) }));
 
@@ -103,7 +108,21 @@ const { createApp } = createRenderer<Node, Node>({
   patchProp: () => {}
 });
 
-type SignState = { sign: () => Promise<void>; canSign: boolean; signing: boolean };
+type SignState = {
+  sign: () => Promise<void>;
+  canSign: boolean;
+  signing: boolean;
+  isLedger: boolean;
+  isReadonly: boolean;
+};
+
+/** The click handler of the "Try again" action of the last toast shown. */
+function lastToastRetry(): () => Promise<unknown> {
+  const options = mocks.toast.mock.calls.at(-1)![0] as {
+    action: { props: { onClick: () => Promise<unknown> } };
+  };
+  return options.action.props.onClick;
+}
 
 const flush = () => new Promise((r) => setTimeout(r));
 
@@ -136,7 +155,10 @@ async function mount(props: Record<string, unknown> = {}) {
 beforeEach(() => {
   mocks.wallet.id = 7;
   mocks.wallet.loading = false;
+  mocks.wallet.type = "standard";
+  mocks.wallet.name = "Wallet 7";
   mocks.activated.value = false;
+  mocks.toast.mockReset();
   mocks.validate.mockReset().mockResolvedValue({ valid: true });
   mocks.signTransaction.mockReset().mockResolvedValue(SIGNED);
   mocks.submitTransaction.mockReset().mockResolvedValue({ transactionId: SIGNED.id });
@@ -232,6 +254,132 @@ describe("TransactionSign", () => {
     );
     expect(mocks.submitTransaction).toHaveBeenCalledExactlyOnceWith(SIGNED, 7);
     expect(events.success).toHaveBeenCalledExactlyOnceWith(SIGNED);
+  });
+
+  it("takes the wallet that is open when signing starts, and stops if the signer refuses", async () => {
+    let validated!: (result: { valid: boolean }) => void;
+    mocks.validate.mockReturnValue(new Promise((r) => (validated = r)));
+    // the signer refuses a wallet that is not the open one, see signing.spec.ts
+    mocks.signTransaction.mockRejectedValue(new Error("the wallet was changed"));
+    const { state, events } = await mount({ walletId: undefined, broadcast: true });
+    mocks.activated.value = true;
+
+    const signing = state.sign();
+    mocks.wallet.id = 8;
+    validated({ valid: true });
+    await signing;
+
+    expect(mocks.signTransaction).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ transaction: TRANSACTION, walletId: 7 })
+    );
+    expect(mocks.submitTransaction).not.toHaveBeenCalled();
+    expect(events.success).not.toHaveBeenCalled();
+    expect(events.fail).toHaveBeenCalledExactlyOnceWith("the wallet was changed");
+    expect(state.signing).toBe(false);
+  });
+
+  it("shows the name and type of the reviewed wallet only once it is the loaded one", async () => {
+    mocks.wallet.id = 8;
+    mocks.wallet.name = "Other wallet";
+    mocks.wallet.type = "readonly";
+    const { state } = await mount();
+
+    expect(mocks.promptName!()).toBe("");
+    expect(state.isReadonly).toBe(false);
+    mocks.wallet.type = "ledger";
+    expect(state.isLedger).toBe(false);
+    expect(state.canSign).toBe(false);
+
+    // the reviewed wallet, still loading
+    mocks.wallet.id = 7;
+    mocks.wallet.name = "Wallet 7";
+    mocks.wallet.loading = true;
+    expect(mocks.promptName!()).toBe("");
+    expect(state.isLedger).toBe(false);
+    expect(state.canSign).toBe(false);
+
+    mocks.wallet.loading = false;
+    expect(mocks.promptName!()).toBe("Wallet 7");
+    expect(state.isLedger).toBe(true);
+    expect(state.isReadonly).toBe(false);
+    expect(state.canSign).toBe(true);
+
+    mocks.wallet.type = "readonly";
+    expect(state.isReadonly).toBe(true);
+    expect(state.canSign).toBe(false);
+  });
+
+  it("shows no wallet name or type while the transaction is loading", async () => {
+    mocks.wallet.type = "readonly";
+    const { state } = await mount({ loading: true });
+
+    expect(mocks.promptName!()).toBe("");
+    expect(state.isReadonly).toBe(false);
+    expect(state.canSign).toBe(false);
+  });
+
+  it("shows the open wallet's name and type when signing in the wallet", async () => {
+    mocks.wallet.type = "readonly";
+    const { state } = await mount({ walletId: undefined });
+
+    expect(mocks.promptName!()).toBe("Wallet 7");
+    expect(state.isReadonly).toBe(true);
+    expect(state.canSign).toBe(false);
+
+    mocks.wallet.loading = true;
+    expect(mocks.promptName!()).toBe("");
+    expect(state.isReadonly).toBe(false);
+    expect(state.canSign).toBe(false);
+  });
+
+  it("submits again from the toast of a failed submit, holding the sign button meanwhile", async () => {
+    mocks.submitTransaction.mockRejectedValueOnce(new Error("server down"));
+    const { state, events } = await mount({ broadcast: true });
+    mocks.activated.value = true;
+
+    await state.sign();
+    expect(mocks.toast).toHaveBeenCalledOnce();
+    expect(events.success).not.toHaveBeenCalled();
+    expect(state.signing).toBe(false);
+
+    let submitted!: (result: { transactionId: string }) => void;
+    mocks.submitTransaction.mockReturnValue(new Promise((r) => (submitted = r)));
+    const retry = lastToastRetry()();
+    expect(state.signing).toBe(true);
+
+    submitted({ transactionId: SIGNED.id });
+    await retry;
+
+    expect(mocks.submitTransaction).toHaveBeenCalledTimes(2);
+    expect(mocks.submitTransaction).toHaveBeenLastCalledWith(SIGNED, 7);
+    expect(state.signing).toBe(false);
+  });
+
+  it("does not submit again from an old toast while a signing run is going on", async () => {
+    mocks.submitTransaction.mockRejectedValueOnce(new Error("server down"));
+    const { state, events } = await mount({ broadcast: true });
+    mocks.activated.value = true;
+
+    await state.sign();
+    const retry = lastToastRetry();
+
+    let validated!: (result: { valid: boolean }) => void;
+    mocks.validate.mockReturnValue(new Promise((r) => (validated = r)));
+    const second = state.sign();
+    expect(state.signing).toBe(true);
+
+    await retry();
+
+    expect(mocks.submitTransaction).toHaveBeenCalledOnce(); // the first run's only
+    expect(state.signing).toBe(true); // still held by the run that is going on
+
+    validated({ valid: true });
+    await second;
+
+    expect(mocks.signTransaction).toHaveBeenCalledTimes(2);
+    expect(mocks.submitTransaction).toHaveBeenCalledTimes(2);
+    expect(events.success).toHaveBeenCalledExactlyOnceWith(SIGNED);
+    expect(state.signing).toBe(false);
   });
 
   it("does not sign while the reviewed wallet is not the loaded one", async () => {

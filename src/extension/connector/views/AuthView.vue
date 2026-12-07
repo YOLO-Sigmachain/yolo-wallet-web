@@ -30,6 +30,7 @@ const { t } = useI18n();
 
 const request = ref<AsyncRequest<AuthArgs>>();
 const password = ref("");
+const signing = ref(false);
 const walletId = ref(0);
 /** True once the connected wallet, and not any other, is the one loaded. */
 const walletReady = computed(
@@ -88,27 +89,45 @@ function setWallet(loading: boolean, walletId: number) {
 }
 
 async function authenticate() {
-  if (!walletReady.value || isReadonly.value || isLedger.value || !request.value) return;
-  if (!(await r$.$validate()).valid) return;
+  // the form calls this on Enter as well as the button, so the button's conditions apply here
+  if (
+    !activated.value ||
+    signing.value ||
+    !walletReady.value ||
+    isReadonly.value ||
+    isLedger.value ||
+    !request.value
+  ) {
+    return;
+  }
+
+  // taken before the first wait, so a second call can't start another run
+  signing.value = true;
 
   try {
-    const messageData = { message: request.value.data.message, origin: request.value.origin };
-    const result = await signAuthMessage(
-      messageData,
-      [request.value.data.address],
-      walletId.value,
-      prompt.passwordOrSession(password.value)
-    );
+    if (!(await r$.$validate()).valid) return;
 
-    if (!request.value) return proverError(t("wallet.emptyProof"));
-    request.value.resolve(success(result));
+    try {
+      const messageData = { message: request.value.data.message, origin: request.value.origin };
+      const result = await signAuthMessage(
+        messageData,
+        [request.value.data.address],
+        walletId.value,
+        prompt.passwordOrSession(password.value)
+      );
 
-    detachBeforeUnloadListener();
-    window.close();
-  } catch (e) {
-    if (!(await prompt.handleError(e))) {
-      request.value.resolve(proverError(typeof e === "string" ? e : (e as Error).message));
+      if (!request.value) return proverError(t("wallet.emptyProof"));
+      request.value.resolve(success(result));
+
+      detachBeforeUnloadListener();
+      window.close();
+    } catch (e) {
+      if (!(await prompt.handleError(e))) {
+        request.value.resolve(proverError(typeof e === "string" ? e : (e as Error).message));
+      }
     }
+  } finally {
+    signing.value = false;
   }
 }
 

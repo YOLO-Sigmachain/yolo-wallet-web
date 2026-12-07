@@ -62,9 +62,16 @@ const emit = defineEmits<Emits>();
 const app = useAppStore();
 const wallet = useWalletStore();
 const targetWalletId = computed(() => props.walletId ?? wallet.id);
+/** True once the wallet to sign with, and not any other, is the one loaded. */
+const ready = computed(
+  () =>
+    !props.loading &&
+    !wallet.loading &&
+    (props.walletId === undefined || wallet.id === props.walletId)
+);
 const prompt = usePasswordPrompt(
   () => targetWalletId.value,
-  () => wallet.name
+  () => (ready.value ? wallet.name : "")
 );
 const activated = useActivationDelay(() => (props.loading ? undefined : props.transaction));
 const assets = useAssetsStore();
@@ -80,8 +87,8 @@ const password = ref("");
 const hasBurnAgreement = ref(false);
 const signing = ref(false);
 
-const isLedger = computed(() => wallet.type === "ledger");
-const isReadonly = computed(() => wallet.type === "readonly");
+const isLedger = computed(() => ready.value && wallet.type === "ledger");
+const isReadonly = computed(() => ready.value && wallet.type === "readonly");
 const canSign = computed(
   () =>
     props.transaction &&
@@ -196,9 +203,13 @@ async function broadcastTransaction(
   walletId: number,
   retry = false
 ) {
-  try {
-    if (retry) signing.value = true;
+  // a retry holds the signing flag for itself, and does nothing while a signing run holds it
+  if (retry) {
+    if (signing.value) return;
+    signing.value = true;
+  }
 
+  try {
     // its outputs are stored as pending for the wallet that signed it
     const result = await graphQLService.submitTransaction(signedTransaction, walletId);
     return result.transactionId;

@@ -315,7 +315,9 @@ export const useWalletStore = defineStore("wallet", () => {
   /**
    * Loads a wallet. A call for the wallet that is loading gets the outcome of that load, failure
    * included. A load that a newer one replaces resolves without changing anything, even if it
-   * fails. When the current load fails, no wallet is left loaded, so a later call loads again.
+   * fails. When the current load fails before the wallet's stored data is in the store, no wallet
+   * is left loaded, so a later call loads again. A failure of the sync that follows leaves the
+   * wallet loaded.
    */
   function load(
     walletId: number,
@@ -323,6 +325,11 @@ export const useWalletStore = defineStore("wallet", () => {
   ): Promise<void> {
     if (!opt.force && inFlightLoad?.walletId === walletId) return inFlightLoad.promise;
     if (privateState.id === walletId && !opt.force) return Promise.resolve();
+
+    // refused before the entry of a load that is running is touched
+    if (!appStore.wallets.some((w) => w.id === walletId)) {
+      return Promise.reject(new Error(`Wallet 'id:${walletId}' not found`));
+    }
 
     const promise = loadWallet(walletId, opt);
     const entry = { walletId, promise };
@@ -343,6 +350,7 @@ export const useWalletStore = defineStore("wallet", () => {
     if (!wlt) throw new Error(`Wallet 'id:${walletId}' not found`);
     const syncInBackground = opt.syncInBackground ?? true;
     const loadId = ++loadCount;
+    let dataLoaded = false; // true once the wallet's stored data is in the store
     setLoading(true);
 
     try {
@@ -376,6 +384,7 @@ export const useWalletStore = defineStore("wallet", () => {
         privateState.publicKey,
         HdKey.fromPublicKey({ publicKey: wlt.publicKey, chainCode: wlt.chainCode })
       );
+      dataLoaded = true;
 
       if (syncInBackground) {
         sync();
@@ -385,11 +394,15 @@ export const useWalletStore = defineStore("wallet", () => {
     } catch (e) {
       if (loadId !== loadCount) return; // a newer load has started, so this one is dropped
 
-      // no wallet is left loaded, so no wallet's data is shown and a later load runs again
-      privateState.id = 0;
-      privateState.assets = [];
-      privateState.addresses = [];
-      privateState.lastSynced = 0;
+      // a failure before the wallet's data is in the store leaves no wallet loaded, so no
+      // wallet's data is shown and a later load runs again. After that point the wallet stays
+      // loaded with its stored data, as when the sync that follows fails
+      if (!dataLoaded) {
+        privateState.id = 0;
+        privateState.assets = [];
+        privateState.addresses = [];
+        privateState.lastSynced = 0;
+      }
 
       throw e;
     } finally {
@@ -403,6 +416,8 @@ export const useWalletStore = defineStore("wallet", () => {
    */
   async function resync() {
     const walletId = privateState.id;
+    // refused before anything is changed, so the loading state is never left on
+    if (!appStore.wallets.some((w) => w.id === walletId)) throw new Error("No wallet is loaded");
     const lastIndex = () => maxBy(privateState.addresses, (x) => x.index)?.index ?? -1;
     const lastKnownIndex = lastIndex();
     loadCount++; // discard in-flight syncs, so they don't persist stale data after the wipe

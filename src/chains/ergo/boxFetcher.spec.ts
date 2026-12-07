@@ -5,14 +5,15 @@ import type { IDbUtxo } from "@/types/database";
 
 const mocks = vi.hoisted(() => ({
   getBoxes: vi.fn(),
-  getStoredByWalletId: vi.fn()
+  getStoredByWalletId: vi.fn(),
+  getErgAddresses: vi.fn()
 }));
 
 vi.mock("@/chains/ergo/services/graphQlService", () => ({
   graphQLService: { getBoxes: mocks.getBoxes }
 }));
 vi.mock("@/database/assetsDbService", () => ({
-  assetsDbService: { getAddressesByTokenId: async () => [ERG_ADDRESS] }
+  assetsDbService: { getAddressesByTokenId: mocks.getErgAddresses }
 }));
 vi.mock("@/database/addressesDbService", () => ({
   addressesDbService: {
@@ -68,6 +69,7 @@ let fetchBoxes: typeof import("./boxFetcher").fetchBoxes;
 beforeEach(async () => {
   mocks.getBoxes.mockReset().mockResolvedValue([]);
   mocks.getStoredByWalletId.mockReset().mockResolvedValue([]);
+  mocks.getErgAddresses.mockReset().mockResolvedValue([ERG_ADDRESS]);
   vi.stubEnv("NETWORK", "mainnet");
   vi.resetModules();
   ({ fetchBoxes } = await import("./boxFetcher"));
@@ -113,5 +115,25 @@ describe("fetchBoxes", () => {
     const boxes = await fetchBoxes(WALLET_ID);
 
     expect(boxes.map((b) => b.boxId)).toEqual([change.boxId, unspent.boxId]);
+  });
+
+  it("asks once, and never with an empty address list, when every address was asked", async () => {
+    mocks.getErgAddresses.mockResolvedValue([ERG_ADDRESS, OTHER_ADDRESS]);
+
+    const boxes = await fetchBoxes(WALLET_ID);
+
+    expect(boxes).toEqual([]);
+    expect(mocks.getBoxes).toHaveBeenCalledOnce();
+    expect(mocks.getBoxes.mock.calls[0][0].where.addresses).toEqual([ERG_ADDRESS, OTHER_ADDRESS]);
+  });
+
+  it("asks once when no address holds coins and all of them were asked at first", async () => {
+    mocks.getErgAddresses.mockResolvedValue([]);
+
+    const boxes = await fetchBoxes(WALLET_ID);
+
+    expect(boxes).toEqual([]);
+    expect(mocks.getBoxes).toHaveBeenCalledOnce();
+    expect(mocks.getBoxes.mock.calls[0][0].where.addresses).toEqual([ERG_ADDRESS, OTHER_ADDRESS]);
   });
 });

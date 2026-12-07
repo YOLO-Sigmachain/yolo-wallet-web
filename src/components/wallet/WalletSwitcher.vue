@@ -182,7 +182,7 @@ async function toggleViewMode() {
               :value="w"
               @select="loadWallet(w.id)"
             >
-              <WalletItem v-if="current" :wallet="w" concise />
+              <WalletItem :wallet="w" concise />
 
               <div class="h-4 w-4 transition-all duration-700">
                 <LoaderCircleIcon v-if="loadingId === w.id" class="h-full w-full animate-spin" />

@@ -679,17 +679,6 @@ describe("wallet a transaction is signed for", () => {
     expect(mocks.getHdKey).toHaveBeenCalledExactlyOnceWith("ledger-key-1");
     expect(mocks.getPrivateDeriver).not.toHaveBeenCalled();
   });
-
-  it("is given the reviewed wallet by the signing screen", () => {
-    const component = readFileSync(
-      new URL("../../components/transaction/TransactionSign.vue", import.meta.url),
-      "utf8"
-    );
-
-    expect(component).toContain("const walletId = targetWalletId.value;");
-    expect(component).toMatch(/signTransaction\(\{\s*transaction: props\.transaction,\s*walletId,/);
-    expect(component).toContain("broadcastTransaction(signed, walletId)");
-  });
 });
 
 describe("data signing (sign_data)", () => {

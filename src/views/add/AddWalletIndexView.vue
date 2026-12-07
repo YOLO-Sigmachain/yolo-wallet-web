@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { ImportIcon, WalletIcon } from "@lucide/vue";
 import { I18nT, useI18n } from "vue-i18n";
-import { useWalletStore } from "@/stores/walletStore";
+import { useAppStore } from "@/stores/appStore";
 import NautilusLogoGlow from "@/components/NautilusLogoGlow.vue";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
@@ -11,10 +11,10 @@ import { browser } from "@/common/browser";
 import { EXT_ENTRY_ROOT } from "@/constants/extension";
 import { FEATURE_LEDGER, INFO_LINKS } from "@/constants/yolo";
 
-const wallet = useWalletStore();
+const app = useAppStore();
 const { t } = useI18n();
 
-const hasWallets = computed(() => wallet.id !== 0);
+const hasWallets = computed(() => app.wallets.length > 0);
 
 /**
  * Navigate to a route in a new tab

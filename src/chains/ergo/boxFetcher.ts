@@ -19,10 +19,11 @@ export async function fetchBoxes(
   // only pending outputs whose content gives back their id are spent from
   const pendingOutputs = localUnconfirmedBoxes.filter((b) => !b.locked).filter(hasVerifiedContent);
   if (boxes.length === 0 && pendingOutputs.length === 0) {
-    boxes = await graphQLService.getBoxes({
-      where: { addresses: difference(await getAllAddresses(walletId), addresses) },
-      from
-    });
+    // only the addresses not asked yet, and no lookup at all when none is left
+    const remaining = difference(await getAllAddresses(walletId), addresses);
+    if (remaining.length > 0) {
+      boxes = await graphQLService.getBoxes({ where: { addresses: remaining }, from });
+    }
   }
 
   if (localUnconfirmedBoxes.length > 0) {

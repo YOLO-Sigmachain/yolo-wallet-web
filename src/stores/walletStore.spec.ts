@@ -18,7 +18,8 @@ const mocks = vi.hoisted(() => ({
   loadMetadata: vi.fn(async () => {}),
   getAssetsByWalletId: vi.fn(),
   getAddressesByWalletId: vi.fn(),
-  getLastSynced: vi.fn()
+  getLastSynced: vi.fn(),
+  getAddressesInfo: vi.fn()
 }));
 
 vi.mock("webextension-polyfill", () => ({ default: {} }));
@@ -32,7 +33,12 @@ vi.mock("./poolStore", () => ({ usePoolStore: () => ({ balance: new Map() }) }))
 vi.mock("@/chains/ergo/hdKey", () => ({
   default: { fromPublicKey: vi.fn(() => ({ deriveAddresses: vi.fn(() => []) })) }
 }));
-vi.mock("@/chains/ergo/services/graphQlService", () => ({ graphQLService: {} }));
+vi.mock("@/chains/ergo/services/graphQlService", () => ({
+  graphQLService: {
+    getAddressesInfo: mocks.getAddressesInfo,
+    checkBoxesOlderThan: vi.fn(async () => false)
+  }
+}));
 vi.mock("@/database/addressesDbService", () => ({
   addressesDbService: { getByWalletId: mocks.getAddressesByWalletId, put: vi.fn(async () => "") }
 }));
@@ -117,6 +123,7 @@ describe("walletStore.load", () => {
     mocks.getAssetsByWalletId.mockReset();
     mocks.getAddressesByWalletId.mockReset();
     mocks.getLastSynced.mockReset().mockImplementation(async () => Date.now()); // recent: no sync
+    mocks.getAddressesInfo.mockReset().mockResolvedValue([]);
   });
 
   it("ends with the later wallet's state, and loading only after the later load finishes", async () => {
@@ -362,6 +369,82 @@ describe("walletStore.load", () => {
     } finally {
       unhandled.stop();
     }
+  });
+
+  it("keeps the wallet that is loading when an unknown wallet is asked for meanwhile", async () => {
+    const assets1 = deferred<IDbAsset[]>();
+    mocks.getAssetsByWalletId.mockReturnValue(assets1.promise);
+    mocks.getAddressesByWalletId.mockResolvedValue([makeAddress(1, "addr-wallet-1")]);
+
+    const store = useWalletStore();
+    const first = store.load(1);
+    await expect(store.load(99)).rejects.toThrow("Wallet 'id:99' not found");
+
+    const again = store.load(1);
+    expect(await settled(again)).toBe(false); // not before the wallet is loaded
+    expect(store.loading).toBe(true);
+
+    assets1.resolve([]);
+    await Promise.all([first, again]);
+
+    expect(mocks.getAssetsByWalletId).toHaveBeenCalledOnce();
+    expect(store.loading).toBe(false);
+    expect(store.id).toBe(1);
+    expect(store.addresses.map((a) => a.script)).toEqual(["addr-wallet-1"]);
+  });
+
+  it("keeps the wallet loaded when the sync after its load fails", async () => {
+    mocks.getAssetsByWalletId.mockResolvedValue([makeAsset(1, "addr-wallet-1", "token-1")]);
+    mocks.getAddressesByWalletId.mockResolvedValue([makeAddress(1, "addr-wallet-1")]);
+    mocks.getLastSynced.mockResolvedValue(0); // never synced: the load syncs
+    mocks.getAddressesInfo.mockRejectedValueOnce(new Error("offline"));
+
+    const store = useWalletStore();
+    await expect(store.load(1, { syncInBackground: false })).rejects.toThrow("offline");
+
+    expect(store.loading).toBe(false);
+    expect(store.id).toBe(1);
+    expect(store.addresses.map((a) => a.script)).toEqual(["addr-wallet-1"]);
+    expect(store.balance.some((b) => b.tokenId === "token-1")).toBe(true);
+    expect(mocks.appStore.settings.lastOpenedWalletId).toBe(1);
+  });
+
+  it("resyncs after a resync that failed", async () => {
+    mocks.getAssetsByWalletId.mockResolvedValue([]);
+    mocks.getAddressesByWalletId.mockResolvedValue([makeAddress(1, "addr-wallet-1")]);
+
+    const store = useWalletStore();
+    await store.load(1);
+
+    mocks.getLastSynced.mockResolvedValue(0); // as after the stored data is wiped
+    mocks.getAddressesInfo.mockRejectedValueOnce(new Error("offline"));
+    await expect(store.resync()).rejects.toThrow("offline");
+
+    expect(store.loading).toBe(false);
+    expect(store.id).toBe(1); // still the wallet to resync
+
+    mocks.getAddressesInfo.mockResolvedValue([]);
+    await store.resync();
+
+    expect(store.loading).toBe(false);
+    expect(store.id).toBe(1);
+    expect(mocks.getAddressesInfo).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses a resync when no wallet is loaded, and is not left loading", async () => {
+    mocks.getAssetsByWalletId.mockResolvedValue([]);
+    mocks.getAddressesByWalletId.mockRejectedValue(new Error("address read failed"));
+
+    const store = useWalletStore();
+    await expect(store.load(1)).rejects.toThrow("address read failed");
+    expect(store.id).toBe(0);
+    expect(store.loading).toBe(false);
+
+    await expect(store.resync()).rejects.toThrow("No wallet is loaded");
+
+    expect(store.loading).toBe(false);
+    expect(store.id).toBe(0);
+    expect(mocks.getAddressesInfo).not.toHaveBeenCalled();
   });
 
   it("loads a single wallet normally", async () => {
