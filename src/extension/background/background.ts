@@ -13,6 +13,7 @@ import { addressesDbService } from "@/database/addressesDbService";
 import { connectedDAppsDbService } from "@/database/connectedDAppsDbService";
 import { runMigrations } from "@/database/migrations";
 import { clearStaleMask, EXPIRY_ALARM } from "@/database/unlockSession";
+import { computeOutputBoxIds } from "@/database/utxosDbService";
 import { walletsDbService } from "@/database/walletsDbService";
 import { APIErrorCode, TxSendErrorCode } from "@/types/connector";
 import { AsyncRequestQueue, AsyncRequestType } from "../connector/rpc/asyncRequestQueue";
@@ -306,10 +307,28 @@ function isValidSignedTx(transaction: SignedTransaction) {
       extension: input.spendingProof?.extension ?? {}
     }));
 
-    return hashTransaction({ ...transaction, inputs }) === transaction.id;
+    if (hashTransaction({ ...transaction, inputs }) !== transaction.id) return false;
+    return hasComputedOutputIds(transaction);
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether each output's `boxId`, `transactionId` and `index`, where given, are the ones computed
+ * from the transaction. The transaction id doesn't cover them, so they are checked one by one.
+ * Left out, they are not needed: the wallet computes them when it stores the outputs.
+ */
+function hasComputedOutputIds(transaction: SignedTransaction) {
+  const boxIds = computeOutputBoxIds(transaction);
+  const givenAs = (given: unknown, computed: unknown) => given === undefined || given === computed;
+
+  return transaction.outputs.every(
+    (output, index) =>
+      givenAs(output.boxId, boxIds[index]) &&
+      givenAs(output.transactionId, transaction.id) &&
+      givenAs(output.index, index)
+  );
 }
 
 async function enqueueWindow<T extends AsyncRequestType>(

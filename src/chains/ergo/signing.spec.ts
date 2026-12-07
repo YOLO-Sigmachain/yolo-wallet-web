@@ -11,6 +11,8 @@ import { serializeBox } from "@fleet-sdk/serializer";
 
 const mocks = vi.hoisted(() => ({
   isBoxUnspent: vi.fn(),
+  assertServerNetwork: vi.fn(),
+  getPrivateDeriver: vi.fn(),
   getByIds: vi.fn(),
   signTransaction: vi.fn(),
   signInputs: vi.fn(),
@@ -42,11 +44,19 @@ vi.mock("@/database/addressesDbService", () => ({
     getByWalletIdAndScripts: async () => [{ script: OWN_ADDRESS, index: 0 }]
   }
 }));
-vi.mock("@/database/utxosDbService", () => ({ utxosDbService: { getByIds: mocks.getByIds } }));
+// the box id computation is the real one
+vi.mock("@/database/utxosDbService", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/database/utxosDbService")>()),
+  utxosDbService: { getByIds: mocks.getByIds }
+}));
 vi.mock("webextension-polyfill", () => ({ storage: { local: { get: async () => ({}) } } }));
 // the box check runs the real service against the server below, unless a test replaces it
 vi.mock("./services/graphQlService", () => ({
-  graphQLService: { isBoxUnspent: mocks.isBoxUnspent, getHeaders: async () => [] }
+  graphQLService: {
+    isBoxUnspent: mocks.isBoxUnspent,
+    assertServerNetwork: mocks.assertServerNetwork,
+    getHeaders: async () => []
+  }
 }));
 vi.mock("./transaction/prover", () => {
   class Prover {
@@ -61,7 +71,7 @@ vi.mock("./transaction/prover", () => {
     signMessage = mocks.signMessage;
   }
 
-  return { Prover, getPrivateDeriver: async () => ({}) };
+  return { Prover, getPrivateDeriver: mocks.getPrivateDeriver };
 });
 
 // the same key as a YOLO mainnet (prefix 32) P2PK address, which this build uses by default
@@ -167,6 +177,8 @@ let signing: typeof import("./signing");
 
 beforeEach(async () => {
   mocks.getByIds.mockReset().mockResolvedValue([]);
+  mocks.assertServerNetwork.mockReset().mockResolvedValue(undefined);
+  mocks.getPrivateDeriver.mockReset().mockResolvedValue({});
   mocks.signTransaction.mockReset().mockImplementation(async () => signed(SIGNED_TX_ID));
   mocks.signInputs.mockReset().mockResolvedValue([]);
   mocks.signMessage.mockReset().mockReturnValue(new Uint8Array([1]));
@@ -407,6 +419,48 @@ describe("input check before signing", () => {
       ).resolves.toBeDefined();
       expect(mocks.signInputs).toHaveBeenCalledOnce();
     });
+  });
+});
+
+describe("server network check before signing", () => {
+  const WRONG_NETWORK =
+    "The GraphQL server is not on this wallet's network. Change it in the settings.";
+  const UNREACHABLE = "The GraphQL server can't be reached to check its network: Failed to fetch";
+
+  it.each([
+    ["is on another network", WRONG_NETWORK],
+    ["can't be reached", UNREACHABLE]
+  ])("refuses to sign a transaction when the server %s", async (_, message) => {
+    backendWith(YOLO_BOX);
+    mocks.assertServerNetwork.mockRejectedValue(new Error(message));
+
+    await expect(signing.signTransaction({ transaction: tx(input(YOLO_BOX)) })).rejects.toThrow(
+      message
+    );
+    expect(mocks.getPrivateDeriver).not.toHaveBeenCalled();
+    expect(mocks.isBoxUnspent).not.toHaveBeenCalled();
+    expect(mocks.signTransaction).not.toHaveBeenCalled();
+  });
+
+  it("refuses to sign selected inputs when the server is on another network", async () => {
+    backendWith(YOLO_BOX);
+    mocks.assertServerNetwork.mockRejectedValue(new Error(WRONG_NETWORK));
+
+    await expect(
+      signing.signTransaction({ transaction: tx(input(YOLO_BOX)), inputsToSign: [0] })
+    ).rejects.toThrow(WRONG_NETWORK);
+    expect(mocks.getPrivateDeriver).not.toHaveBeenCalled();
+    expect(mocks.signInputs).not.toHaveBeenCalled();
+  });
+
+  it("checks the server once for each transaction it signs", async () => {
+    backendWith(YOLO_BOX);
+
+    await expect(signing.signTransaction({ transaction: tx(input(YOLO_BOX)) })).resolves.toEqual(
+      signed(SIGNED_TX_ID)
+    );
+    expect(mocks.assertServerNetwork).toHaveBeenCalledOnce();
+    expect(mocks.signTransaction).toHaveBeenCalledOnce();
   });
 });
 

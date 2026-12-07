@@ -6,12 +6,12 @@ import {
   SignedTransaction,
   some
 } from "@fleet-sdk/common";
-import { ErgoBox, ErgoMessage } from "@fleet-sdk/core";
+import { ErgoMessage } from "@fleet-sdk/core";
 import { hex, randomBytes, utf8 } from "@fleet-sdk/crypto";
 import { useWalletStore } from "@/stores/walletStore";
 import { hdKeyPool } from "@/common/objectPool";
 import { addressesDbService } from "@/database/addressesDbService";
-import { utxosDbService } from "@/database/utxosDbService";
+import { computeOutputBoxIds, utxosDbService } from "@/database/utxosDbService";
 import { IDbAddress } from "@/types/database";
 import { getChangeAddress } from "./addresses";
 import { extractAddressesFromInputs } from "./extraction";
@@ -55,16 +55,7 @@ export const MAX_INPUTS_TO_CHECK = 256;
 export const BACKEND_CHECK_TIMEOUT_MS = 30_000;
 
 function rememberSignedOutputs(signed: SignedTransaction) {
-  signed.outputs.forEach((output, index) => {
-    const candidate = {
-      value: output.value,
-      ergoTree: output.ergoTree,
-      creationHeight: output.creationHeight,
-      assets: output.assets,
-      additionalRegisters: output.additionalRegisters
-    };
-    const boxId = new ErgoBox(candidate, signed.id, index).boxId;
-
+  computeOutputBoxIds(signed).forEach((boxId) => {
     if (signedOutputIds.size >= MAX_SIGNED_OUTPUT_IDS) {
       signedOutputIds.delete(signedOutputIds.values().next().value as string);
     }
@@ -194,6 +185,9 @@ export async function signTransaction({
   stateCallback: callback,
   inputsToSign
 }: TransactionSigningParams): Promise<SignedTransaction | SignedInput[]> {
+  // every transaction signer goes through here, so none signs for a server of another chain
+  await graphQLService.assertServerNetwork();
+
   const walletId = wallet.id;
   const inputAddresses = extractAddressesFromInputs(transaction.inputs);
   const ownAddresses = await addressesDbService.getByWalletId(walletId);

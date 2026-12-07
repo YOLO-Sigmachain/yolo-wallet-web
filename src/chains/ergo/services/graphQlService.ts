@@ -305,6 +305,9 @@ class GraphQLService extends ErgoGraphQLProvider<string> {
     signedTransaction: SignedTransaction,
     walletId?: number
   ): Promise<TransactionEvaluationSuccess> {
+    // every sender goes through here, so no transaction is posted to a server of another chain
+    await this.assertServerNetwork();
+
     let result!: TransactionEvaluationResult;
     const shouldRetry = await utxosDbService.containsAtLeastOneOf(
       signedTransaction.inputs.map((i) => i.boxId)
