@@ -89,6 +89,7 @@ const canSign = computed(
     !wallet.loading &&
     (props.walletId === undefined || wallet.id === props.walletId) &&
     !isReadonly.value && // Can't sign with read-only wallets
+    !!parsedTx.value && // Only what the review shows
     (!parsedTx.value?.burning || (parsedTx.value?.burning && hasBurnAgreement.value)) // Must agree to burn, if burning
 );
 
