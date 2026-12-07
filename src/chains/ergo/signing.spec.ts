@@ -13,16 +13,34 @@ const SERVER_URL = "https://gql.example.org/";
 const SERVER_CHANGED =
   "The GraphQL server was changed while the transaction was being handled, so it was stopped. Try again.";
 
-const mocks = vi.hoisted(() => ({
-  serverUrl: "",
-  isBoxUnspent: vi.fn(),
-  assertServerNetwork: vi.fn(),
-  getPrivateDeriver: vi.fn(),
-  getByIds: vi.fn(),
-  signTransaction: vi.fn(),
-  signInputs: vi.fn(),
-  signMessage: vi.fn()
-}));
+const mocks = vi.hoisted(() => {
+  let serverUrl = "";
+  let urlChanges = 0;
+
+  return {
+    /** The server in use; setting another one counts as a change, as the service does. */
+    get serverUrl() {
+      return serverUrl;
+    },
+    set serverUrl(url: string) {
+      if (url !== serverUrl) urlChanges++;
+      serverUrl = url;
+    },
+    get urlChanges() {
+      return urlChanges;
+    },
+    wallet: { id: 1, type: "standard", publicKey: "", settings: { defaultChangeIndex: 0 } },
+    isBoxUnspent: vi.fn(),
+    assertServerNetwork: vi.fn(),
+    getPrivateDeriver: vi.fn(),
+    getAddressesByWalletId: vi.fn(),
+    getHdKey: vi.fn(),
+    getByIds: vi.fn(),
+    signTransaction: vi.fn(),
+    signInputs: vi.fn(),
+    signMessage: vi.fn()
+  };
+});
 
 // only the constants of the trees below are read, by the address extraction
 vi.mock("ergo-lib-wasm-browser", () => ({
@@ -36,16 +54,15 @@ vi.mock("ergo-lib-wasm-browser", () => ({
     }
   }
 }));
-vi.mock("@/stores/walletStore", () => ({
-  useWalletStore: () => ({ id: 1, type: "standard", settings: { defaultChangeIndex: 0 } })
-}));
+// the store holds the wallet in `mocks.wallet`, which a test may change
+vi.mock("@/stores/walletStore", () => ({ useWalletStore: () => mocks.wallet }));
 vi.mock("@/stores/appStore", () => ({
   useAppStore: () => ({ settings: { ledger: { transport: "webusb" } } })
 }));
-vi.mock("@/common/objectPool", () => ({ hdKeyPool: { get: vi.fn() } }));
+vi.mock("@/common/objectPool", () => ({ hdKeyPool: { get: mocks.getHdKey } }));
 vi.mock("@/database/addressesDbService", () => ({
   addressesDbService: {
-    getByWalletId: async () => [{ script: OWN_ADDRESS, index: 0 }],
+    getByWalletId: mocks.getAddressesByWalletId,
     getByWalletIdAndScripts: async () => [{ script: OWN_ADDRESS, index: 0 }]
   }
 }));
@@ -61,6 +78,9 @@ vi.mock("./services/graphQlService", () => ({
   graphQLService: {
     get url() {
       return mocks.serverUrl;
+    },
+    get urlChanges() {
+      return mocks.urlChanges;
     },
     isBoxUnspent: mocks.isBoxUnspent,
     assertServerNetwork: mocks.assertServerNetwork,
@@ -182,10 +202,27 @@ function backendWith(...boxIds: string[]) {
   serve(boxIds.map((boxId) => ({ boxId })));
 }
 
-let signing: typeof import("./signing");
+type Signing = typeof import("./signing");
+type SigningParams = Parameters<Signing["signTransaction"]>[0];
+
+/** The module, whose `signTransaction` signs for the open wallet unless a test names one. */
+let signing: Omit<Signing, "signTransaction"> & {
+  signTransaction: (
+    params: Omit<SigningParams, "walletId"> & Partial<Pick<SigningParams, "walletId">>
+  ) => ReturnType<Signing["signTransaction"]>;
+};
+
+const WALLET_ID = 1;
 
 beforeEach(async () => {
   mocks.serverUrl = SERVER_URL;
+  mocks.wallet.id = WALLET_ID;
+  mocks.wallet.type = "standard";
+  mocks.wallet.publicKey = "";
+  mocks.getAddressesByWalletId
+    .mockReset()
+    .mockImplementation(async () => [{ script: OWN_ADDRESS, index: 0 }]);
+  mocks.getHdKey.mockReset();
   mocks.getByIds.mockReset().mockResolvedValue([]);
   mocks.assertServerNetwork.mockReset().mockResolvedValue(undefined);
   mocks.getPrivateDeriver.mockReset().mockResolvedValue({});
@@ -205,7 +242,11 @@ beforeEach(async () => {
     .mockImplementation((boxId: string) => graphQLService.isBoxUnspent(boxId));
   serve([]);
 
-  signing = await import("./signing");
+  const module = await import("./signing");
+  signing = {
+    ...module,
+    signTransaction: (params) => module.signTransaction({ walletId: WALLET_ID, ...params })
+  };
 });
 
 afterEach(() => {
@@ -336,15 +377,53 @@ describe("input check before signing", () => {
     expect(mocks.signTransaction).not.toHaveBeenCalled();
   });
 
+  /** A pending output row as `addFromTx` stores it. */
+  function storedOutput(output: SignedTransaction["outputs"][number], id = output.boxId) {
+    return {
+      id,
+      confirmed: false,
+      locked: false,
+      spentTxId: output.transactionId,
+      walletId: WALLET_ID,
+      content: { ...output, confirmed: false }
+    };
+  }
+
   it("accepts a pending output the wallet stored, without the backend", async () => {
-    const pending = "b3".repeat(32);
-    mocks.getByIds.mockResolvedValue([{ id: pending, content: { boxId: pending } }]);
+    // the change of a submitted transaction that isn't mined yet, spent by the next one
+    const change = outputOf("c2".repeat(32), 1);
+    mocks.getByIds.mockResolvedValue([storedOutput(change)]);
     backendWith();
 
     await expect(
-      signing.signTransaction({ transaction: tx(input(pending)) })
+      signing.signTransaction({ transaction: tx(input(change.boxId)) })
     ).resolves.toBeDefined();
     expect(mocks.isBoxUnspent).not.toHaveBeenCalled();
+  });
+
+  it("checks on the server a stored output whose content does not give back its id", async () => {
+    const stored = "b3".repeat(32);
+    const output = { ...outputOf("c2".repeat(32), 1), boxId: stored };
+    mocks.getByIds.mockResolvedValue([storedOutput(output)]);
+    backendWith();
+
+    await expect(signing.signTransaction({ transaction: tx(input(stored)) })).rejects.toThrow(
+      `Input ${stored} is not an unspent box on this network`
+    );
+    expect(mocks.isBoxUnspent).toHaveBeenCalledExactlyOnceWith(stored);
+    expect(mocks.signTransaction).not.toHaveBeenCalled();
+  });
+
+  it("signs a stored output whose content does not give back its id once the server knows it", async () => {
+    const stored = "b3".repeat(32);
+    const output = { ...outputOf("c2".repeat(32), 1), boxId: stored };
+    mocks.getByIds.mockResolvedValue([storedOutput(output)]);
+    backendWith(stored);
+
+    await expect(
+      signing.signTransaction({ transaction: tx(input(stored)) })
+    ).resolves.toBeDefined();
+    expect(mocks.isBoxUnspent).toHaveBeenCalledExactlyOnceWith(stored);
   });
 
   it("doesn't accept a stored box without content that the backend doesn't know", async () => {
@@ -487,6 +566,31 @@ describe("server network check before signing", () => {
     expect(mocks.signInputs).not.toHaveBeenCalled();
   });
 
+  it("refuses to sign when the server is changed and set back while the inputs are checked", async () => {
+    backendWith(YOLO_BOX);
+    mocks.isBoxUnspent.mockImplementation(async () => {
+      mocks.serverUrl = "https://other.example.org/";
+      mocks.serverUrl = SERVER_URL;
+      return true;
+    });
+
+    await expect(signing.signTransaction({ transaction: tx(input(YOLO_BOX)) })).rejects.toThrow(
+      SERVER_CHANGED
+    );
+    expect(mocks.signTransaction).not.toHaveBeenCalled();
+  });
+
+  it("signs when the server is set again to the same address", async () => {
+    backendWith(YOLO_BOX);
+    mocks.assertServerNetwork.mockImplementation(async () => {
+      mocks.serverUrl = SERVER_URL;
+    });
+
+    await expect(signing.signTransaction({ transaction: tx(input(YOLO_BOX)) })).resolves.toEqual(
+      signed(SIGNED_TX_ID)
+    );
+  });
+
   it("checks the server once for each transaction it signs", async () => {
     backendWith(YOLO_BOX);
 
@@ -495,6 +599,96 @@ describe("server network check before signing", () => {
     );
     expect(mocks.assertServerNetwork).toHaveBeenCalledOnce();
     expect(mocks.signTransaction).toHaveBeenCalledOnce();
+  });
+});
+
+describe("wallet a transaction is signed for", () => {
+  const WALLET_CHANGED =
+    "The wallet was changed while the transaction was being handled, so it was not signed. Try again.";
+
+  it("signs with the keys and addresses of the wallet it is given", async () => {
+    backendWith(YOLO_BOX);
+
+    await expect(
+      signing.signTransaction({ transaction: tx(input(YOLO_BOX)), walletId: 1, password: "pw" })
+    ).resolves.toEqual(signed(SIGNED_TX_ID));
+    expect(mocks.getAddressesByWalletId).toHaveBeenCalledExactlyOnceWith(1);
+    expect(mocks.getPrivateDeriver).toHaveBeenCalledExactlyOnceWith(1, "pw");
+  });
+
+  it("refuses to sign for a wallet that is not the open one", async () => {
+    backendWith(YOLO_BOX);
+    mocks.wallet.id = 2;
+
+    await expect(
+      signing.signTransaction({ transaction: tx(input(YOLO_BOX)), walletId: 1 })
+    ).rejects.toThrow(WALLET_CHANGED);
+    expect(mocks.getAddressesByWalletId).not.toHaveBeenCalled();
+    expect(mocks.getPrivateDeriver).not.toHaveBeenCalled();
+    expect(mocks.signTransaction).not.toHaveBeenCalled();
+  });
+
+  it("refuses to sign when no wallet is open", async () => {
+    backendWith(YOLO_BOX);
+    mocks.wallet.id = 0;
+
+    await expect(
+      signing.signTransaction({ transaction: tx(input(YOLO_BOX)), walletId: 0 })
+    ).rejects.toThrow(WALLET_CHANGED);
+    expect(mocks.getPrivateDeriver).not.toHaveBeenCalled();
+  });
+
+  it("refuses to sign when the wallet is changed while the server is checked", async () => {
+    backendWith(YOLO_BOX);
+    mocks.assertServerNetwork.mockImplementation(async () => {
+      mocks.wallet.id = 2;
+    });
+
+    await expect(signing.signTransaction({ transaction: tx(input(YOLO_BOX)) })).rejects.toThrow(
+      WALLET_CHANGED
+    );
+    expect(mocks.getAddressesByWalletId).not.toHaveBeenCalled();
+    expect(mocks.getPrivateDeriver).not.toHaveBeenCalled();
+    expect(mocks.signTransaction).not.toHaveBeenCalled();
+  });
+
+  it("refuses to sign when the wallet is changed while its addresses are read", async () => {
+    backendWith(YOLO_BOX);
+    mocks.getAddressesByWalletId.mockImplementation(async () => {
+      mocks.wallet.id = 2;
+      mocks.wallet.type = "ledger";
+      return [{ script: OWN_ADDRESS, index: 0 }];
+    });
+
+    await expect(signing.signTransaction({ transaction: tx(input(YOLO_BOX)) })).rejects.toThrow(
+      WALLET_CHANGED
+    );
+    expect(mocks.getHdKey).not.toHaveBeenCalled();
+    expect(mocks.getPrivateDeriver).not.toHaveBeenCalled();
+    expect(mocks.signTransaction).not.toHaveBeenCalled();
+  });
+
+  it("signs with the Ledger key of the wallet it is given", async () => {
+    backendWith(YOLO_BOX);
+    mocks.wallet.type = "ledger";
+    mocks.wallet.publicKey = "ledger-key-1";
+
+    await expect(
+      signing.signTransaction({ transaction: tx(input(YOLO_BOX)), walletId: 1 })
+    ).resolves.toEqual(signed(SIGNED_TX_ID));
+    expect(mocks.getHdKey).toHaveBeenCalledExactlyOnceWith("ledger-key-1");
+    expect(mocks.getPrivateDeriver).not.toHaveBeenCalled();
+  });
+
+  it("is given the reviewed wallet by the signing screen", () => {
+    const component = readFileSync(
+      new URL("../../components/transaction/TransactionSign.vue", import.meta.url),
+      "utf8"
+    );
+
+    expect(component).toContain("const walletId = targetWalletId.value;");
+    expect(component).toMatch(/signTransaction\(\{\s*transaction: props\.transaction,\s*walletId,/);
+    expect(component).toContain("broadcastTransaction(signed, walletId)");
   });
 });
 

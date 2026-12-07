@@ -1,4 +1,4 @@
-import { Dexie, Table } from "dexie";
+import { Dexie, Table, Transaction } from "dexie";
 import { uniqBy } from "es-toolkit";
 import { legacyHostToOrigin } from "@/common/origin";
 import { ERG_TOKEN_ID } from "@/constants/ergo";
@@ -11,6 +11,15 @@ import {
   IDbWalletSync,
   ILegacyDbWallet
 } from "@/types/database";
+
+/**
+ * Pending outputs used to be stored under the box id carried in the transaction data, not the
+ * one computed from it. The `utxos` table only holds the state of transactions waiting to be
+ * mined, so it is emptied rather than checked row by row.
+ */
+export function clearStoredUtxos(tx: Transaction): Promise<void> {
+  return tx.table<IDbUtxo, string>("utxos").clear();
+}
 
 class NautilusDb extends Dexie {
   /** @deprecated wallets live in `browser.storage.local`, see `walletsDbService`. */
@@ -92,6 +101,8 @@ class NautilusDb extends Dexie {
       await table.clear();
       await table.bulkAdd(connections.map((c) => ({ ...c, origin: legacyHostToOrigin(c.origin) })));
     });
+
+    this.version(10).upgrade(clearStoredUtxos);
   }
 }
 

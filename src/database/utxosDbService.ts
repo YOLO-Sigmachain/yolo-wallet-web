@@ -25,6 +25,33 @@ export function computeOutputBoxIds(signedTx: SignedTransaction): string[] {
   });
 }
 
+type VerifiedUtxo = IDbUtxo & { content: NonNullable<IDbUtxo["content"]> };
+
+/**
+ * Whether a stored row is a pending output whose content gives back the row's id: the box id
+ * computed from the content's box fields, transaction id and index, and the box id the content
+ * carries, must both be the row's id. Rows stored by older builds took the id from the
+ * transaction data, so a row that doesn't match is treated as not stored.
+ */
+export function hasVerifiedContent(row: IDbUtxo): row is VerifiedUtxo {
+  const content = row.content;
+  if (!content || content.boxId !== row.id) return false;
+
+  try {
+    const candidate = {
+      value: content.value,
+      ergoTree: content.ergoTree,
+      creationHeight: content.creationHeight,
+      assets: content.assets,
+      additionalRegisters: content.additionalRegisters
+    };
+
+    return new ErgoBox(candidate, content.transactionId, content.index).boxId === row.id;
+  } catch {
+    return false; // content that can't be serialized as a box
+  }
+}
+
 class UTxOsDbService {
   async getAllPending(): Promise<IDbUtxo[]> {
     return await dbContext.utxos.where("spentTxId").notEqual("").toArray();

@@ -11,7 +11,7 @@ import { hex, randomBytes, utf8 } from "@fleet-sdk/crypto";
 import { useWalletStore } from "@/stores/walletStore";
 import { hdKeyPool } from "@/common/objectPool";
 import { addressesDbService } from "@/database/addressesDbService";
-import { computeOutputBoxIds, utxosDbService } from "@/database/utxosDbService";
+import { computeOutputBoxIds, hasVerifiedContent, utxosDbService } from "@/database/utxosDbService";
 import { IDbAddress } from "@/types/database";
 import { getChangeAddress } from "./addresses";
 import { extractAddressesFromInputs } from "./extraction";
@@ -32,6 +32,8 @@ export interface AuthSignedMessage {
 
 export interface TransactionSigningParams {
   transaction: EIP12UnsignedTransaction;
+  /** The wallet whose keys sign: the one the transaction was reviewed for. */
+  walletId: number;
   /** Leave out to use the unlock session. */
   password?: string;
   stateCallback?: StateCallback;
@@ -93,7 +95,8 @@ export async function assertInputsOnNetwork(
   if (boxIds.length === 0) return;
 
   const stored = await utxosDbService.getByIds(boxIds);
-  const storedIds = new Set(stored.filter((b) => b.content).map((b) => b.id));
+  // a stored output counts only if its content gives back its id
+  const storedIds = new Set(stored.filter(hasVerifiedContent).map((b) => b.id));
   const remoteIds = boxIds.filter((id) => !storedIds.has(id));
   if (remoteIds.length === 0) return;
 
@@ -179,25 +182,40 @@ export async function signAuthMessage(
   return { signedMessage, proof: hex.encode(proof) };
 }
 
+export const WALLET_CHANGED_ERROR =
+  "The wallet was changed while the transaction was being handled, so it was not signed. Try again.";
+
+/** Throws unless the store holds `walletId`, whose values are then read from it. */
+function assertWalletLoaded(walletId: number): void {
+  if (!walletId || wallet.id !== walletId) throw new Error(WALLET_CHANGED_ERROR);
+}
+
 export async function signTransaction({
   transaction,
+  walletId,
   password,
   stateCallback: callback,
   inputsToSign
 }: TransactionSigningParams): Promise<SignedTransaction | SignedInput[]> {
   // every transaction signer goes through here, so none signs for a server of another chain
-  const checkedUrl = graphQLService.url;
+  const serverChanges = graphQLService.urlChanges;
   await graphQLService.assertServerNetwork();
 
-  const walletId = wallet.id;
+  assertWalletLoaded(walletId);
   const inputAddresses = extractAddressesFromInputs(transaction.inputs);
   const ownAddresses = await addressesDbService.getByWalletId(walletId);
   const addresses = ownAddresses
     .filter((a) => inputAddresses.includes(a.script))
     .map((a) => dbAddressMapper(a));
 
+  // read together, with no wait in between, so they all belong to `walletId`
+  assertWalletLoaded(walletId);
+  const { defaultChangeIndex } = wallet.settings;
+  const isLedger = wallet.type === "ledger";
+  const publicKey = wallet.publicKey;
+
   if (addresses.length === 0) {
-    const change = (a: IDbAddress): boolean => a.index === wallet.settings.defaultChangeIndex;
+    const change = (a: IDbAddress): boolean => a.index === defaultChangeIndex;
     const firstIndex = (a: IDbAddress): boolean => a.index === 0;
 
     addresses.push(
@@ -207,14 +225,11 @@ export async function signTransaction({
     );
   }
 
-  const isLedger = wallet.type === "ledger";
   if (isLedger && some(inputsToSign)) {
     throw new Error("Signing selected inputs is not supported by Ledger devices.");
   }
 
-  const deriver = isLedger
-    ? hdKeyPool.get(wallet.publicKey)
-    : await getPrivateDeriver(walletId, password);
+  const deriver = isLedger ? hdKeyPool.get(publicKey) : await getPrivateDeriver(walletId, password);
 
   const encodedAddresses = ownAddresses.map((a) => a.script);
   const changeAddress = getChangeAddress(transaction.outputs, encodedAddresses);
@@ -222,8 +237,9 @@ export async function signTransaction({
   await assertInputsOnNetwork(transaction, inputsToSign);
 
   const blockHeaders = isLedger ? [] : await graphQLService.getHeaders({ take: 10 });
-  // the inputs and headers came from the server that was checked
-  if (graphQLService.url !== checkedUrl) throw new Error(SERVER_CHANGED_ERROR);
+  // the inputs and headers came from the server that was checked, even if it was changed and
+  // then set back
+  if (graphQLService.urlChanges !== serverChanges) throw new Error(SERVER_CHANGED_ERROR);
   const changeIndex = ownAddresses.find((a) => a.script === changeAddress)?.index ?? 0;
   const prover = new Prover(deriver)
     .from(addresses)

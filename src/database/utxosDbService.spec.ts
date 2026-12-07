@@ -187,3 +187,74 @@ describe("addFromTx", () => {
     expect(input.content).toBeUndefined();
   });
 });
+
+describe("hasVerifiedContent", () => {
+  /** A pending output row as an older build stored it: id and content taken from the data. */
+  function rowAsGiven(id: string, content: Output): IDbUtxo {
+    return {
+      id,
+      confirmed: false,
+      locked: false,
+      spentTxId: TX_ID,
+      walletId: WALLET_ID,
+      content: { ...content, confirmed: false } as IDbUtxo["content"]
+    };
+  }
+
+  it("accepts the rows addFromTx stores", async () => {
+    const own = candidate(OWN_TREE, "2000000");
+    const foreign = candidate(FOREIGN_TREE, "1000000");
+    const tx = signedTx([output(foreign, "", "", 0), output(own, "", "", 0)]);
+    await service.utxosDbService.addFromTx(tx, WALLET_ID);
+
+    const [stored] = await service.utxosDbService.getByIds([idOf(own, TX_ID, 1)]);
+    expect(service.hasVerifiedContent(stored)).toBe(true);
+  });
+
+  it("does not accept a row whose id is not the one its content gives", () => {
+    const own = candidate(OWN_TREE, "2000000");
+    const givenId = "e1".repeat(32);
+
+    expect(service.hasVerifiedContent(rowAsGiven(givenId, output(own, givenId, TX_ID, 0)))).toBe(
+      false
+    );
+  });
+
+  it("does not accept a row whose content carries another box id than the row", () => {
+    const own = candidate(OWN_TREE, "2000000");
+    const id = idOf(own, TX_ID, 0);
+
+    expect(service.hasVerifiedContent(rowAsGiven(id, output(own, "e1".repeat(32), TX_ID, 0)))).toBe(
+      false
+    );
+  });
+
+  it("does not accept a row whose content names another index or transaction", () => {
+    const own = candidate(OWN_TREE, "2000000");
+    const id = idOf(own, TX_ID, 0);
+
+    expect(service.hasVerifiedContent(rowAsGiven(id, output(own, id, TX_ID, 1)))).toBe(false);
+    expect(service.hasVerifiedContent(rowAsGiven(id, output(own, id, "d0".repeat(32), 0)))).toBe(
+      false
+    );
+  });
+
+  it("does not accept a row whose content is not a box", () => {
+    const broken = { ...candidate(OWN_TREE, "2000000"), ergoTree: "zz" };
+    const id = "e1".repeat(32);
+
+    expect(service.hasVerifiedContent(rowAsGiven(id, output(broken, id, TX_ID, 0)))).toBe(false);
+  });
+
+  it("does not accept a row without content", () => {
+    expect(
+      service.hasVerifiedContent({
+        id: INPUT_ID,
+        confirmed: true,
+        locked: true,
+        spentTxId: TX_ID,
+        walletId: WALLET_ID
+      })
+    ).toBe(false);
+  });
+});

@@ -1,5 +1,7 @@
+import { reactive } from "vue";
 import { createPinia, setActivePinia } from "pinia";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { log } from "@/common/logger";
 import { ERG_TOKEN_ID } from "@/constants/ergo";
 import { IDbAddress, IDbAsset, IDbWallet, NotNullId } from "@/types/database";
 import { AddressState, AddressType } from "@/types/internal";
@@ -12,6 +14,7 @@ const mocks = vi.hoisted(() => ({
     settings: { lastOpenedWalletId: 0 },
     updateWallet: vi.fn(async () => {})
   },
+  chain: { height: 1_000_000 },
   loadMetadata: vi.fn(async () => {}),
   getAssetsByWalletId: vi.fn(),
   getAddressesByWalletId: vi.fn(),
@@ -24,7 +27,7 @@ vi.mock("./appStore", () => ({ useAppStore: () => mocks.appStore }));
 vi.mock("./assetsStore", () => ({
   useAssetsStore: () => ({ metadata: new Map(), blacklist: [], loadMetadata: mocks.loadMetadata })
 }));
-vi.mock("./chainStore", () => ({ useChainStore: () => ({ height: 1_000_000 }) }));
+vi.mock("./chainStore", () => ({ useChainStore: () => mocks.chain }));
 vi.mock("./poolStore", () => ({ usePoolStore: () => ({ balance: new Map() }) }));
 vi.mock("@/chains/ergo/hdKey", () => ({
   default: { fromPublicKey: vi.fn(() => ({ deriveAddresses: vi.fn(() => []) })) }
@@ -68,15 +71,48 @@ function makeAsset(walletId: number, address: string, tokenId: string): IDbAsset
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => (resolve = r));
-  return { promise, resolve };
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
 }
 
+/** Whether a promise has settled, after the pending callbacks have run. */
+async function settled(promise: Promise<unknown>) {
+  let done = false;
+  promise.then(
+    () => (done = true),
+    () => (done = true)
+  );
+  await new Promise((r) => setTimeout(r));
+  return done;
+}
+
+/** Collects the rejections nothing handles while it is on. */
+function trackUnhandledRejections() {
+  const reasons: unknown[] = [];
+  const listener = (reason: unknown) => reasons.push(reason);
+  process.on("unhandledRejection", listener);
+  return { reasons, stop: () => process.off("unhandledRejection", listener) };
+}
+
+const plainAppStore = mocks.appStore;
+const plainChain = mocks.chain;
+
 describe("walletStore.load", () => {
+  afterEach(() => {
+    mocks.appStore = plainAppStore;
+    mocks.chain = plainChain;
+  });
+
   beforeEach(() => {
     setActivePinia(createPinia());
+    mocks.appStore.loading = false;
     mocks.appStore.wallets = [makeWallet(1), makeWallet(2)];
     mocks.appStore.settings.lastOpenedWalletId = 0;
+    vi.mocked(log.error).mockClear();
     mocks.loadMetadata.mockReset().mockResolvedValue(undefined);
     mocks.getAssetsByWalletId.mockReset();
     mocks.getAddressesByWalletId.mockReset();
@@ -157,10 +193,175 @@ describe("walletStore.load", () => {
     await expect(store.load(2)).rejects.toThrow("address read failed");
 
     expect(store.loading).toBe(false);
-    expect(store.id).toBe(2);
+    expect(store.id).toBe(0); // no wallet is left loaded
     expect(store.addresses).toEqual([]);
     expect(store.balance.map((b) => b.tokenId)).toEqual([ERG_TOKEN_ID]);
     expect(store.balance[0].balance.isZero()).toBe(true);
+  });
+
+  it("does not reject a superseded load that fails, nor change the newer wallet's state", async () => {
+    const addresses1 = deferred<IDbAddress[]>();
+    mocks.getAssetsByWalletId.mockImplementation(async (id: number) => [
+      makeAsset(id, `addr-wallet-${id}`, `token-${id}`)
+    ]);
+    mocks.getAddressesByWalletId.mockImplementation((id: number) =>
+      id === 1 ? addresses1.promise : Promise.resolve([makeAddress(2, "addr-wallet-2")])
+    );
+
+    const store = useWalletStore();
+    const first = store.load(1);
+    await new Promise((r) => setTimeout(r)); // first load waits on its address lookup
+
+    await store.load(2);
+    addresses1.reject(new Error("address read failed"));
+
+    await expect(first).resolves.toBeUndefined();
+    expect(store.loading).toBe(false);
+    expect(store.id).toBe(2);
+    expect(store.addresses.map((a) => a.script)).toEqual(["addr-wallet-2"]);
+    expect(store.balance.some((b) => b.tokenId === "token-2")).toBe(true);
+    expect(mocks.appStore.settings.lastOpenedWalletId).toBe(2);
+  });
+
+  it("gives a second load of the wallet that is loading the same outcome when it succeeds", async () => {
+    const assets1 = deferred<IDbAsset[]>();
+    mocks.getAssetsByWalletId.mockReturnValue(assets1.promise);
+    mocks.getAddressesByWalletId.mockResolvedValue([makeAddress(1, "addr-wallet-1")]);
+
+    const store = useWalletStore();
+    const first = store.load(1);
+    const second = store.load(1);
+
+    expect(await settled(second)).toBe(false); // not before the wallet is loaded
+    assets1.resolve([]);
+
+    await expect(first).resolves.toBeUndefined();
+    await expect(second).resolves.toBeUndefined();
+    expect(mocks.getAssetsByWalletId).toHaveBeenCalledOnce();
+    expect(store.id).toBe(1);
+    expect(store.addresses.map((a) => a.script)).toEqual(["addr-wallet-1"]);
+  });
+
+  it("gives a second load of the wallet that is loading the same outcome when it fails", async () => {
+    const assets1 = deferred<IDbAsset[]>();
+    mocks.getAssetsByWalletId.mockReturnValue(assets1.promise);
+
+    const store = useWalletStore();
+    const first = store.load(1);
+    const second = store.load(1);
+    first.catch(() => {});
+    second.catch(() => {});
+
+    expect(await settled(second)).toBe(false);
+    assets1.reject(new Error("asset read failed"));
+
+    await expect(first).rejects.toThrow("asset read failed");
+    await expect(second).rejects.toThrow("asset read failed");
+    expect(mocks.getAssetsByWalletId).toHaveBeenCalledOnce();
+    expect(store.id).toBe(0);
+  });
+
+  it("loads a wallet again after its load failed", async () => {
+    mocks.getAssetsByWalletId.mockResolvedValue([]);
+    mocks.getAddressesByWalletId
+      .mockRejectedValueOnce(new Error("address read failed"))
+      .mockResolvedValue([makeAddress(1, "addr-wallet-1")]);
+
+    const store = useWalletStore();
+    await expect(store.load(1)).rejects.toThrow("address read failed");
+    await store.load(1);
+
+    expect(mocks.getAddressesByWalletId).toHaveBeenCalledTimes(2);
+    expect(store.loading).toBe(false);
+    expect(store.id).toBe(1);
+    expect(store.addresses.map((a) => a.script)).toEqual(["addr-wallet-1"]);
+  });
+
+  it("still loads another wallet while one is loading, and that load wins", async () => {
+    const assets1 = deferred<IDbAsset[]>();
+    mocks.getAssetsByWalletId.mockImplementation((id: number) =>
+      id === 1 ? assets1.promise : Promise.resolve([])
+    );
+    mocks.getAddressesByWalletId.mockImplementation(async (id: number) => [
+      makeAddress(id, `addr-wallet-${id}`)
+    ]);
+
+    const store = useWalletStore();
+    const first = store.load(1);
+    await store.load(2);
+    assets1.resolve([]);
+    await first;
+
+    expect(store.id).toBe(2);
+    expect(store.addresses.map((a) => a.script)).toEqual(["addr-wallet-2"]);
+  });
+
+  it("leaves no unhandled rejection when its own first load fails", async () => {
+    const app = reactive({ ...plainAppStore, loading: true, wallets: [makeWallet(1)] });
+    mocks.appStore = app;
+    mocks.getAssetsByWalletId.mockRejectedValue(new Error("asset read failed"));
+    const unhandled = trackUnhandledRejections();
+
+    try {
+      const store = useWalletStore();
+      app.loading = false;
+
+      await vi.waitFor(() => expect(log.error).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r));
+
+      expect(unhandled.reasons).toEqual([]);
+      expect(store.loading).toBe(false);
+      expect(store.id).toBe(0);
+    } finally {
+      unhandled.stop();
+    }
+  });
+
+  it("gives a view that loads the same wallet the failure of the store's own load", async () => {
+    const app = reactive({ ...plainAppStore, loading: true, wallets: [makeWallet(1)] });
+    app.settings = { lastOpenedWalletId: 1 };
+    mocks.appStore = app;
+    const assets1 = deferred<IDbAsset[]>();
+    mocks.getAssetsByWalletId.mockReturnValue(assets1.promise);
+
+    const store = useWalletStore();
+    app.loading = false;
+    await vi.waitFor(() => expect(mocks.getAssetsByWalletId).toHaveBeenCalledOnce());
+
+    // as the sign views do once the app has loaded
+    const viewLoad = store.load(1);
+    viewLoad.catch(() => {});
+    assets1.reject(new Error("asset read failed"));
+
+    await expect(viewLoad).rejects.toThrow("asset read failed");
+    expect(mocks.getAssetsByWalletId).toHaveBeenCalledOnce();
+  });
+
+  it("syncs nothing on a new block after the current load failed", async () => {
+    const chain = reactive({ height: 1_000_000 });
+    mocks.chain = chain;
+    mocks.getAssetsByWalletId.mockResolvedValue([]);
+    mocks.getAddressesByWalletId.mockImplementation(async (id: number) => {
+      if (id === 2) throw new Error("address read failed");
+      return [makeAddress(id, `addr-wallet-${id}`)];
+    });
+    const unhandled = trackUnhandledRejections();
+
+    try {
+      const store = useWalletStore();
+      await store.load(1);
+      await expect(store.load(2)).rejects.toThrow("address read failed");
+      mocks.getLastSynced.mockClear();
+
+      chain.height++;
+      await new Promise((r) => setTimeout(r));
+
+      expect(unhandled.reasons).toEqual([]);
+      expect(store.syncing).toBe(false);
+      expect(store.id).toBe(0);
+    } finally {
+      unhandled.stop();
+    }
   });
 
   it("loads a single wallet normally", async () => {

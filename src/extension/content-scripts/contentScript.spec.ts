@@ -131,7 +131,10 @@ describe("document eligibility", () => {
     vi.unstubAllGlobals();
   });
 
-  async function load(documentElement: { nodeName: string }, doctype: { name: string } | null) {
+  async function load(
+    documentElement: { nodeName: string } | null,
+    doctype: { name: string } | null
+  ) {
     vi.resetModules();
     handlers.clear();
     allowWindowMessaging.mockClear();
@@ -170,6 +173,25 @@ describe("document eligibility", () => {
     expect(allowWindowMessaging).not.toHaveBeenCalled();
     expect(handlers.size).toBe(0);
   });
+
+  it.each([
+    ["no doctype", null],
+    ["an HTML doctype", { name: "html" }]
+  ])(
+    "injects nothing and registers no listener on a document without a root element, %s",
+    async (_, doctype) => {
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      const { appendChild, createElement, addEventListener } = await load(null, doctype);
+
+      expect(consoleError).toHaveBeenCalled();
+      expect(createElement).not.toHaveBeenCalled();
+      expect(appendChild).not.toHaveBeenCalled();
+      expect(addEventListener).not.toHaveBeenCalled();
+      expect(allowWindowMessaging).not.toHaveBeenCalled();
+      expect(handlers.size).toBe(0);
+    }
+  );
 
   it("still injects and registers listeners on an HTML document", async () => {
     const { appendChild, createElement, addEventListener } = await load(

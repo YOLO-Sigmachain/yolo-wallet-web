@@ -189,6 +189,7 @@ type UnspentBoxCheckResponse = {
 
 class GraphQLService extends ErgoGraphQLProvider<string> {
   #url: string = DEFAULT_SERVER_URL;
+  #urlChanges = 0;
   #getAddressInfo;
   #getCurrentHeight;
   #getChainParams;
@@ -220,7 +221,16 @@ class GraphQLService extends ErgoGraphQLProvider<string> {
     return this.#url;
   }
 
+  /**
+   * Goes up on every change of the server, so a change that is later set back is still seen by
+   * work that compares it before and after.
+   */
+  get urlChanges(): number {
+    return this.#urlChanges;
+  }
+
   override setUrl(url: string): this {
+    if (url !== this.#url) this.#urlChanges++;
     this.#url = url;
     super.setUrl(url);
     return this;
@@ -310,6 +320,7 @@ class GraphQLService extends ErgoGraphQLProvider<string> {
   ): Promise<TransactionEvaluationSuccess> {
     // every sender goes through here, so no transaction is posted to a server of another chain
     const checkedUrl = this.#url;
+    const serverChanges = this.#urlChanges;
     await assertServerNetwork(checkedUrl);
 
     let result!: TransactionEvaluationResult;
@@ -322,8 +333,8 @@ class GraphQLService extends ErgoGraphQLProvider<string> {
       let delay = 500;
       while (attempts > 0) {
         await new Promise((resolve) => setTimeout(resolve, delay));
-        // only posted to the server that was checked
-        if (this.#url !== checkedUrl) throw new Error(SERVER_CHANGED_ERROR);
+        // only posted to the server that was checked, even if it was changed and then set back
+        if (this.#urlChanges !== serverChanges) throw new Error(SERVER_CHANGED_ERROR);
         result = await super.submitTransaction(signedTransaction);
 
         if (
@@ -340,7 +351,7 @@ class GraphQLService extends ErgoGraphQLProvider<string> {
         delay *= 2;
       }
     } else {
-      if (this.#url !== checkedUrl) throw new Error(SERVER_CHANGED_ERROR);
+      if (this.#urlChanges !== serverChanges) throw new Error(SERVER_CHANGED_ERROR);
       result = await super.submitTransaction(signedTransaction);
     }
 

@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormField } from "@/components/ui/form";
 import { PasswordInput } from "@/components/ui/input";
 import { signAuthMessage } from "@/chains/ergo/signing";
+import { extractErrorMessage } from "@/common/utils";
 import { useActivationDelay } from "@/composables/useActivationDelay";
 import { usePasswordPrompt } from "@/composables/usePasswordPrompt";
 import { connectedDAppsDbService } from "@/database/connectedDAppsDbService";
@@ -30,14 +31,18 @@ const { t } = useI18n();
 const request = ref<AsyncRequest<AuthArgs>>();
 const password = ref("");
 const walletId = ref(0);
+/** True once the connected wallet, and not any other, is the one loaded. */
+const walletReady = computed(
+  () => !!walletId.value && wallet.id === walletId.value && !wallet.loading
+);
 const prompt = usePasswordPrompt(
   () => walletId.value,
-  () => wallet.name
+  () => (walletReady.value ? wallet.name : "")
 );
 const activated = useActivationDelay(request);
 
-const isReadonly = computed(() => wallet.type === "readonly");
-const isLedger = computed(() => wallet.type === "ledger");
+const isReadonly = computed(() => walletReady.value && wallet.type === "readonly");
+const isLedger = computed(() => walletReady.value && wallet.type === "ledger");
 
 const detachBeforeUnloadListener = useEventListener(window, "beforeunload", refuse);
 const { r$ } = useRegle(
@@ -74,11 +79,16 @@ watch(
 
 function setWallet(loading: boolean, walletId: number) {
   if (loading || !walletId) return;
-  wallet.load(walletId);
+  // a wallet that fails to load ends the request; a superseded load returns without rejecting
+  wallet.load(walletId).catch((e) => {
+    request.value?.resolve(error(APIErrorCode.InternalError, extractErrorMessage(e)));
+    detachBeforeUnloadListener();
+    window.close();
+  });
 }
 
 async function authenticate() {
-  if (isReadonly.value || isLedger.value || !request.value) return;
+  if (!walletReady.value || isReadonly.value || isLedger.value || !request.value) return;
   if (!(await r$.$validate()).valid) return;
 
   try {
@@ -162,7 +172,7 @@ function refuse() {
         <Button
           class="flex-2"
           size="lg"
-          :disabled="isReadonly || isLedger || !activated"
+          :disabled="!walletReady || isReadonly || isLedger || !activated"
           @click="authenticate"
           >{{ t("common.authenticate") }}</Button
         >

@@ -18,6 +18,7 @@ import { PasswordInput } from "@/components/ui/input";
 import { JsonViewer } from "@/components/ui/json-viewer";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { signMessage } from "@/chains/ergo/signing";
+import { extractErrorMessage } from "@/common/utils";
 import { useActivationDelay } from "@/composables/useActivationDelay";
 import { NETWORK } from "@/constants/ergo";
 import { usePasswordPrompt } from "@/composables/usePasswordPrompt";
@@ -36,9 +37,13 @@ const { t } = useI18n();
 const request = ref<AsyncRequest<SignDataArgs>>();
 const password = ref("");
 const walletId = ref(0);
+/** True once the connected wallet, and not any other, is the one loaded. */
+const walletReady = computed(
+  () => !!walletId.value && wallet.id === walletId.value && !wallet.loading
+);
 const prompt = usePasswordPrompt(
   () => walletId.value,
-  () => wallet.name
+  () => (walletReady.value ? wallet.name : "")
 );
 const activated = useActivationDelay(request);
 const messageData = ref<string | JsonObject>();
@@ -46,8 +51,8 @@ const messageType = ref<string>();
 const encodedMessage = ref<string>();
 let ergoMessage: ErgoMessage;
 
-const isReadonly = computed(() => wallet.type === "readonly");
-const isLedger = computed(() => wallet.type === "ledger");
+const isReadonly = computed(() => walletReady.value && wallet.type === "readonly");
+const isLedger = computed(() => walletReady.value && wallet.type === "ledger");
 
 const detachUnloadListener = useEventListener(window, "beforeunload", refuse);
 
@@ -115,11 +120,16 @@ watch(
 
 function setWallet(loading: boolean, walletId: number) {
   if (loading || !walletId) return;
-  wallet.load(walletId);
+  // a wallet that fails to load ends the request; a superseded load returns without rejecting
+  wallet.load(walletId).catch((e) => {
+    request.value?.resolve(error(APIErrorCode.InternalError, extractErrorMessage(e)));
+    detachUnloadListener();
+    window.close();
+  });
 }
 
 async function sign() {
-  if (isReadonly.value || isLedger.value || !request.value) return;
+  if (!walletReady.value || isReadonly.value || isLedger.value || !request.value) return;
   if (!(await r$.$validate()).valid) return;
 
   try {
@@ -211,7 +221,7 @@ function refuse() {
         <Button
           class="flex-2"
           size="lg"
-          :disabled="isReadonly || isLedger || !activated"
+          :disabled="!walletReady || isReadonly || isLedger || !activated"
           @click="sign"
           >{{ t("common.sign") }}</Button
         >

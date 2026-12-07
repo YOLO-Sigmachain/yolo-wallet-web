@@ -130,13 +130,17 @@ function isP2S(output: OutputInterpreter): boolean {
 }
 
 async function sign() {
-  if (!canSign.value || !props.transaction) return;
+  // the form calls this on Enter as well as the button, so the button's conditions apply here
+  if (!activated.value || signing.value || !canSign.value || !props.transaction) return;
 
-  const { valid } = await r$.$validate();
-  if (!valid) return;
+  // taken before the first wait, so a second call can't start another run
+  signing.value = true;
+  // the wallet the review was shown for
+  const walletId = targetWalletId.value;
 
   try {
-    signing.value = true;
+    const { valid } = await r$.$validate();
+    if (!valid) return;
 
     if (isLedger.value) {
       const ready = await ledgerDevice.value?.openErgoApp();
@@ -145,6 +149,7 @@ async function sign() {
 
     const signed = await signTransaction({
       transaction: props.transaction,
+      walletId,
       password: prompt.passwordOrSession(password.value),
       inputsToSign: props.inputsToSign,
       stateCallback: ledgerDevice.value?.setState
@@ -153,7 +158,7 @@ async function sign() {
     if (!signed) throw new Error(t("wallet.emptyProof"));
 
     if (props.broadcast && !Array.isArray(signed) /* only broadcast full transactions */) {
-      const txId = await broadcastTransaction(signed);
+      const txId = await broadcastTransaction(signed, walletId);
       if (txId) emit("success", signed);
     } else {
       emit("success", signed);
@@ -186,11 +191,16 @@ async function sign() {
   }
 }
 
-async function broadcastTransaction(signedTransaction: SignedTransaction, retry = false) {
+async function broadcastTransaction(
+  signedTransaction: SignedTransaction,
+  walletId: number,
+  retry = false
+) {
   try {
     if (retry) signing.value = true;
 
-    const result = await graphQLService.submitTransaction(signedTransaction, wallet.id);
+    // its outputs are stored as pending for the wallet that signed it
+    const result = await graphQLService.submitTransaction(signedTransaction, walletId);
     return result.transactionId;
   } catch (e) {
     toast({
@@ -200,7 +210,7 @@ async function broadcastTransaction(signedTransaction: SignedTransaction, retry 
       action: h(
         ToastAction,
         {
-          onClick: () => broadcastTransaction(signedTransaction, true),
+          onClick: () => broadcastTransaction(signedTransaction, walletId, true),
           altText: t("common.tryAgain")
         },
         { default: () => t("common.tryAgain") }

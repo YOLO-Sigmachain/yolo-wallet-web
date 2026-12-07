@@ -126,6 +126,53 @@ describe("server network check before submitting", () => {
     expect(mocks.addFromTx).not.toHaveBeenCalled();
   });
 
+  it("doesn't submit when the server is changed and set back while it is being checked", async () => {
+    serve("mainnet", GENESIS, () => {
+      service.graphQLService.setUrl(OTHER_URL);
+      service.graphQLService.setUrl(SERVER_URL);
+    });
+
+    await expect(service.graphQLService.submitTransaction(transaction, WALLET_ID)).rejects.toThrow(
+      service.SERVER_CHANGED_ERROR
+    );
+    expect(submitted()).toEqual([]);
+    expect(mocks.addFromTx).not.toHaveBeenCalled();
+  });
+
+  it("doesn't submit a retried transaction when the server is changed and set back", async () => {
+    mocks.containsAtLeastOneOf.mockResolvedValue(true);
+    serve("mainnet", GENESIS, () => {
+      service.graphQLService.setUrl(OTHER_URL);
+      service.graphQLService.setUrl(SERVER_URL);
+    });
+
+    await expect(service.graphQLService.submitTransaction(transaction, WALLET_ID)).rejects.toThrow(
+      service.SERVER_CHANGED_ERROR
+    );
+    expect(submitted()).toEqual([]);
+    expect(mocks.addFromTx).not.toHaveBeenCalled();
+  });
+
+  it("submits when the server is set again to the same address", async () => {
+    serve("mainnet", GENESIS, () => service.graphQLService.setUrl(SERVER_URL));
+
+    await expect(service.graphQLService.submitTransaction(transaction, WALLET_ID)).resolves.toEqual(
+      { success: true, transactionId: TX_ID }
+    );
+    expect(submitted()).toHaveLength(1);
+  });
+
+  it("counts each change of the server", () => {
+    const before = service.graphQLService.urlChanges;
+
+    service.graphQLService.setUrl(SERVER_URL);
+    expect(service.graphQLService.urlChanges).toBe(before);
+    service.graphQLService.setUrl(OTHER_URL);
+    service.graphQLService.setUrl(SERVER_URL);
+    expect(service.graphQLService.urlChanges).toBe(before + 2);
+    expect(service.graphQLService.url).toBe(SERVER_URL);
+  });
+
   it("checks the server once per server, not once per transaction", async () => {
     serve("mainnet", GENESIS);
 

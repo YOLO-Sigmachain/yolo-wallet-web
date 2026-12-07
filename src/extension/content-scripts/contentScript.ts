@@ -15,6 +15,8 @@ const BACKGROUND = "background";
  * Checks if the current document supports script injection.
  */
 function canInject() {
+  // a document without a root element is not an HTML page
+  if (!document.documentElement) return false;
   const docEl = document.documentElement.nodeName;
   const docElCheck = docEl ? docEl.toLowerCase() === "html" : true;
   const { doctype } = window.document;

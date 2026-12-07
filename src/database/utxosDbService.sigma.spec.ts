@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SignedTransaction } from "@fleet-sdk/common";
 import * as wasm from "ergo-lib-wasm-browser";
 import { InternalRequest } from "@/extension/connector/rpc/protocol";
+import type { IDbUtxo } from "@/types/database";
 
 // A transaction built and serialized by sigma-rust, the library the wallet signs with, so the
 // output ids are checked against something other than the Fleet code that computes them.
@@ -117,6 +118,25 @@ describe("output ids of a transaction signed by sigma-rust", () => {
       expect(output.transactionId).toBe(eip12.id);
       expect(output.index).toBe(i);
       expect(signed.outputs().get(i).box_id().to_str()).toBe(ids[i]);
+    });
+  });
+
+  it("are the ids stored outputs are checked against", () => {
+    const { signed, eip12 } = sigmaRustTx();
+
+    eip12.outputs.forEach((output, i) => {
+      const id = signed.outputs().get(i).box_id().to_str();
+      const row: IDbUtxo = {
+        id,
+        confirmed: false,
+        locked: false,
+        spentTxId: eip12.id,
+        walletId: WALLET_ID,
+        content: { ...output, confirmed: false } as IDbUtxo["content"]
+      };
+
+      expect(service.hasVerifiedContent(row)).toBe(true);
+      expect(service.hasVerifiedContent({ ...row, id: "e1".repeat(32) })).toBe(false);
     });
   });
 

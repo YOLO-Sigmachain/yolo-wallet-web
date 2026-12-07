@@ -5,6 +5,7 @@ import { groupBy, isEqual, maxBy } from "es-toolkit";
 import { useRouter } from "vue-router";
 import HdKey, { IndexedAddress } from "@/chains/ergo/hdKey";
 import { graphQLService } from "@/chains/ergo/services/graphQlService";
+import { log } from "@/common/logger";
 import { hdKeyPool } from "@/common/objectPool";
 import { patchArray } from "@/common/reactivity";
 import { CHUNK_DERIVE_LENGTH, ERG_TOKEN_ID, HEALTHY_BLOCKS_AGE } from "@/constants/ergo";
@@ -104,6 +105,7 @@ export const useWalletStore = defineStore("wallet", () => {
 
   let pendingWrites = 0;
   let loadCount = 0; // bumped on every load, so syncs started by a previous one are discarded
+  let inFlightLoad: { walletId: number; promise: Promise<void> } | undefined;
   const storedWallet = () => appStore.wallets.find((w) => w.id === privateState.id);
 
   /** Applies changes to the loaded wallet made by other windows, such as a rename. */
@@ -148,7 +150,10 @@ export const useWalletStore = defineStore("wallet", () => {
       if (appStore.loading) return;
       const walletId = appStore.settings.lastOpenedWalletId;
       if (appStore.wallets.length > 0) {
-        load(appStore.wallets.some((x) => x.id === walletId) ? walletId : appStore.wallets[0].id);
+        // a view that loads the same wallet gets the failure from its own call
+        load(
+          appStore.wallets.some((x) => x.id === walletId) ? walletId : appStore.wallets[0].id
+        ).catch((e) => log.error("Failed to load the wallet", e));
       } else {
         setLoading(false);
       }
@@ -166,7 +171,7 @@ export const useWalletStore = defineStore("wallet", () => {
 
       const wallet = appStore.wallets[0];
       if (wallet) {
-        load(wallet.id);
+        load(wallet.id).catch((e) => log.error("Failed to load the wallet", e));
         router.push({ name: "assets" });
       } else {
         appStore.settings.lastOpenedWalletId = 0;
@@ -307,8 +312,33 @@ export const useWalletStore = defineStore("wallet", () => {
   const nonArtworkBalance = computed(() => balance.value.filter((x) => !artwork(x)));
 
   // #region public actions
-  async function load(walletId: number, opt: { syncInBackground?: boolean; force?: boolean } = {}) {
-    if (privateState.id === walletId && !opt.force) return;
+  /**
+   * Loads a wallet. A call for the wallet that is loading gets the outcome of that load, failure
+   * included. A load that a newer one replaces resolves without changing anything, even if it
+   * fails. When the current load fails, no wallet is left loaded, so a later call loads again.
+   */
+  function load(
+    walletId: number,
+    opt: { syncInBackground?: boolean; force?: boolean } = {}
+  ): Promise<void> {
+    if (!opt.force && inFlightLoad?.walletId === walletId) return inFlightLoad.promise;
+    if (privateState.id === walletId && !opt.force) return Promise.resolve();
+
+    const promise = loadWallet(walletId, opt);
+    const entry = { walletId, promise };
+    inFlightLoad = entry;
+    const clear = () => {
+      if (inFlightLoad === entry) inFlightLoad = undefined;
+    };
+    promise.then(clear, clear);
+
+    return promise;
+  }
+
+  async function loadWallet(
+    walletId: number,
+    opt: { syncInBackground?: boolean; force?: boolean }
+  ): Promise<void> {
     const wlt = appStore.wallets.find((w) => w.id === walletId);
     if (!wlt) throw new Error(`Wallet 'id:${walletId}' not found`);
     const syncInBackground = opt.syncInBackground ?? true;
@@ -353,12 +383,13 @@ export const useWalletStore = defineStore("wallet", () => {
         await sync();
       }
     } catch (e) {
-      // the failed wallet's id is set, so no other wallet's data is left with it
-      if (loadId === loadCount) {
-        privateState.assets = [];
-        privateState.addresses = [];
-        privateState.lastSynced = 0;
-      }
+      if (loadId !== loadCount) return; // a newer load has started, so this one is dropped
+
+      // no wallet is left loaded, so no wallet's data is shown and a later load runs again
+      privateState.id = 0;
+      privateState.assets = [];
+      privateState.addresses = [];
+      privateState.lastSynced = 0;
 
       throw e;
     } finally {
@@ -425,6 +456,7 @@ export const useWalletStore = defineStore("wallet", () => {
 
   // #region private actions
   async function sync() {
+    if (!privateState.id) return setSyncing(false); // no wallet is loaded, as after a failed load
     if (Date.now() - privateState.lastSynced < MIN_SYNC_INTERVAL) return setSyncing(false);
     setSyncing(true);
 
