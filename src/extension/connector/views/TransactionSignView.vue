@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { SignedInput, SignedTransaction, some } from "@fleet-sdk/common";
 import { useEventListener } from "@vueuse/core";
+import { useAppStore } from "@/stores/appStore";
 import { useAssetsStore } from "@/stores/assetsStore";
 import { useWalletStore } from "@/stores/walletStore";
 import { TransactionSign } from "@/components/transaction";
@@ -15,21 +16,32 @@ import { SignTxArgs, SignTxInputsArgs } from "@/types/d.ts/webext-rpc";
 
 type RequestType = AsyncRequest<SignTxArgs | SignTxInputsArgs>;
 
+const app = useAppStore();
 const assets = useAssetsStore();
 const wallet = useWalletStore();
 
 const request = ref<RequestType>();
 const walletId = ref(0);
 
+/** True until the connected wallet, and not any other, is the one loaded. */
+const loading = computed(
+  () =>
+    !request.value ||
+    !walletId.value ||
+    app.loading ||
+    wallet.loading ||
+    wallet.id !== walletId.value
+);
+
 watch(
-  () => wallet.loading,
+  () => app.loading,
   (loading) => setWallet(loading, walletId.value),
   { immediate: true }
 );
 
 watch(
   () => walletId.value,
-  (walletId) => setWallet(wallet.loading, walletId),
+  (walletId) => setWallet(app.loading, walletId),
   { immediate: true }
 );
 
@@ -124,6 +136,8 @@ function closeWindow() {
     <TransactionSign
       :transaction="request?.data.transaction"
       :inputs-to-sign="inputsToSign"
+      :wallet-id="walletId || undefined"
+      :loading="loading"
       :broadcast="false"
       @refused="onRefused"
       @fail="onFail"

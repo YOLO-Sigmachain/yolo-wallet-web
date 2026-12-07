@@ -23,7 +23,10 @@ function canInject() {
 }
 
 function injectScript() {
-  if (!canInject()) error("cannot inject scripts.");
+  if (!canInject()) {
+    error("cannot inject scripts.");
+    return false;
+  }
   const path = `${EXT_ENTRY_ROOT}/content-scripts/injected.js`;
   debug("injecting", `'${path}'...`);
 
@@ -88,8 +91,8 @@ function dropForeignPortOffers() {
 }
 
 (() => {
-  dropForeignPortOffers();
   if (!injectScript()) return;
+  dropForeignPortOffers();
 
   allowWindowMessaging(buildNamespaceFor(location.origin));
   const payload = { origin: location.origin };

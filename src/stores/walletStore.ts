@@ -312,7 +312,7 @@ export const useWalletStore = defineStore("wallet", () => {
     const wlt = appStore.wallets.find((w) => w.id === walletId);
     if (!wlt) throw new Error(`Wallet 'id:${walletId}' not found`);
     const syncInBackground = opt.syncInBackground ?? true;
-    loadCount++;
+    const loadId = ++loadCount;
     setLoading(true);
 
     try {
@@ -325,13 +325,20 @@ export const useWalletStore = defineStore("wallet", () => {
       settings.value = { ...wlt.settings }; // a copy, so edits aren't applied to the stored list
 
       const dbAssets = await assetsDbService.getByWalletId(walletId);
+      if (loadId !== loadCount) return; // a newer load has started, so this one is dropped
       const tokenIds = dbAssets.map((x) => x.tokenId);
       await assetsStore.loadMetadata(tokenIds, { fetchInBackground: syncInBackground });
-      privateState.assets = dbAssets;
+      if (loadId !== loadCount) return;
 
       const dbAddresses = await addressesDbService.getByWalletId(walletId);
+      if (loadId !== loadCount) return;
+      const lastSynced = await walletSyncDbService.getLastSynced(walletId);
+      if (loadId !== loadCount) return;
+
+      // commit everything together, so a half loaded wallet is never visible
+      privateState.assets = dbAssets;
       privateState.addresses = dbAddresses;
-      privateState.lastSynced = await walletSyncDbService.getLastSynced(walletId);
+      privateState.lastSynced = lastSynced;
 
       appStore.settings.lastOpenedWalletId = walletId;
 
@@ -346,7 +353,7 @@ export const useWalletStore = defineStore("wallet", () => {
         await sync();
       }
     } finally {
-      setLoading(false);
+      if (loadId === loadCount) setLoading(false);
     }
   }
 
